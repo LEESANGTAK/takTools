@@ -246,6 +246,15 @@
             "command": "import takTools.common.tak_misc as tak_misc\nimport importlib\nimportlib.reload(tak_misc)\ntak_misc.editDfmMemberUI()",
             "sourceType": "python",
             "noDefaultPopup": true
+        },
+        {
+            "label": "takHairCardRigger",
+            "annotation": "takHairCardRigger",
+            "image1": "out_hairSystem.png",
+            "imageOverlayLabel": "",
+            "command": "from importlib import reload\nimport takHairCardRigger as hcr; reload(hcr)\nhcr.show_ui()\n",
+            "sourceType": "python",
+            "noDefaultPopup": true
         }
     ]
 }
