@@ -1,23 +1,14 @@
 {
-    "order": "11",
+    "order": "02",
     "tabName": "Misc",
     "frameName": "Misc",
     "collapse": false,
     "shelfButtonInfos": [
         {
-            "label": "Cleanup Scene",
-            "annotation": "Remove unknown nodes, plugins, callbacks, scriptjobs",
-            "image1": "cleanupScene.png",
-            "imageOverlayLabel": "",
-            "command": "from takTools.utils import globalUtil;import importlib;importlib.reload(globalUtil); globalUtil.cleanupMayaScene()",
-            "sourceType": "python",
-            "noDefaultPopup": true
-        },
-        {
             "label": "Clear Output Window",
             "annotation": "Clear output window",
             "image1": "menuIconWindow.png",
-            "imageOverlayLabel": "",
+            "imageOverlayLabel": "clear",
             "command": "from takTools.utils import system as sysUtil\nimport importlib\nimportlib.reload(sysUtil)\n\nsysUtil.clearOutputWindow()",
             "sourceType": "python",
             "noDefaultPopup": true
@@ -37,24 +28,6 @@
             "image1": "UVEditorSnapshot.png",
             "imageOverlayLabel": "",
             "command": "from takTools.common import iconMaker\nimport importlib\nimportlib.reload(iconMaker)\n\ngui = iconMaker.IconMakerGUI()\ngui.show()",
-            "sourceType": "python",
-            "noDefaultPopup": true
-        },
-        {
-            "label": "Save Scene Info",
-            "annotation": "Save specific scene information as a file.",
-            "image1": "save.png",
-            "imageOverlayLabel": "info",
-            "command": "import takTools.pipeline.tak_saveSceneInfo as tak_saveSceneInfo\nimport importlib\nimportlib.reload(tak_saveSceneInfo)\ntak_saveSceneInfo.ui()",
-            "sourceType": "python",
-            "noDefaultPopup": true
-        },
-        {
-            "label": "Project Folder Setup",
-            "annotation": "Create folder structure.",
-            "image1": "folder-new.png",
-            "imageOverlayLabel": "project",
-            "command": "import takTools.pipeline.tak_prjFolderSetup as tak_prjFolderSetup\nimport importlib\nimportlib.reload(tak_prjFolderSetup)\ntak_prjFolderSetup.UI()",
             "sourceType": "python",
             "noDefaultPopup": true
         },

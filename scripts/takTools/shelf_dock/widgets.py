@@ -3,7 +3,12 @@
 import html
 import json
 
-from .constants import COMMON_SHELF_ID, DEFAULT_ICON_SIZE, MIME_TAK_BUTTON
+from .constants import (
+    COMMON_SHELF_ID,
+    DEFAULT_ICON_SIZE,
+    MIME_TAK_BUTTON,
+    MIME_TAK_TAB,
+)
 from .executor import (
     extract_maya_shelf_button,
     guess_source_type_from_drop,
@@ -729,51 +734,188 @@ class CollapsibleFrame(QtWidgets.QWidget):
         exec_menu(menu, self.header.mapToGlobal(local_pos))
 
 
+class _DraggableTabBar(QtWidgets.QTabBar):
+    """QTabBar supporting MMB drag-and-drop tab reordering and drag-over tab switching."""
+
+    tabReorderRequested = QtCore.Signal(str, int)
+    hoverSwitchRequested = QtCore.Signal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._drag_tab_index = -1
+        self._drag_start_pos = None
+        self._drop_indicator_x = None
+        self._hover_tab_index = -1
+
+        self._hover_timer = QtCore.QTimer(self)
+        self._hover_timer.setSingleShot(True)
+        self._hover_timer.setInterval(350)
+        self._hover_timer.timeout.connect(self._on_hover_timeout)
+
+        self.setAcceptDrops(True)
+
+    def _on_hover_timeout(self):
+        if 0 <= self._hover_tab_index < self.count():
+            self.hoverSwitchRequested.emit(self._hover_tab_index)
+
+    def mousePressEvent(self, event):
+        if event.button() == QtCore.Qt.MiddleButton:
+            tab_idx = self.tabAt(event_pos(event))
+            if tab_idx >= 0:
+                self._drag_tab_index = tab_idx
+                self._drag_start_pos = event_pos(event)
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if (
+            self._drag_start_pos is not None
+            and self._drag_tab_index >= 0
+            and (event.buttons() & QtCore.Qt.MiddleButton)
+        ):
+            distance = (event_pos(event) - self._drag_start_pos).manhattanLength()
+            if distance >= QtWidgets.QApplication.startDragDistance():
+                tab_idx = self._drag_tab_index
+                self._drag_tab_index = -1
+                self._drag_start_pos = None
+                self._start_tab_drag(tab_idx)
+                return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == QtCore.Qt.MiddleButton:
+            self._drag_tab_index = -1
+            self._drag_start_pos = None
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def _start_tab_drag(self, tab_idx):
+        if not (0 <= tab_idx < self.count()):
+            return
+        tab_name = self.tabText(tab_idx)
+        drag = QtGui.QDrag(self)
+        mime = QtCore.QMimeData()
+        mime.setData(MIME_TAK_TAB, tab_name.encode('utf-8'))
+        drag.setMimeData(mime)
+
+        rect = self.tabRect(tab_idx)
+        pixmap = self.grab(rect)
+        drag.setPixmap(pixmap)
+        drag.setHotSpot(QtCore.QPoint(pixmap.width() // 2, pixmap.height() // 2))
+        exec_drag(drag, QtCore.Qt.MoveAction, QtCore.Qt.MoveAction)
+
+    def _compute_drop_position(self, pos):
+        count = self.count()
+        if count == 0:
+            return 0, 1
+        for i in range(count):
+            rect = self.tabRect(i)
+            if pos.x() < rect.center().x():
+                return i, max(1, rect.left() - 1)
+        last_rect = self.tabRect(count - 1)
+        return count, max(1, last_rect.right() - 1)
+
+    def dragEnterEvent(self, event):
+        self._handle_drag_event(event)
+
+    def dragMoveEvent(self, event):
+        self._handle_drag_event(event)
+
+    def _handle_drag_event(self, event):
+        pos = event_pos(event)
+        if event.mimeData().hasFormat(MIME_TAK_TAB):
+            self._hover_tab_index = -1
+            self._hover_timer.stop()
+            _, indicator_x = self._compute_drop_position(pos)
+            if self._drop_indicator_x != indicator_x:
+                self._drop_indicator_x = indicator_x
+                self.update()
+            event.setDropAction(QtCore.Qt.MoveAction)
+            event.accept()
+            return
+
+        if self._drop_indicator_x is not None:
+            self._drop_indicator_x = None
+            self.update()
+
+        tab_idx = self.tabAt(pos)
+        if tab_idx >= 0 and tab_idx != self.currentIndex():
+            if tab_idx != self._hover_tab_index:
+                self._hover_tab_index = tab_idx
+                self._hover_timer.start()
+        else:
+            self._hover_tab_index = -1
+            self._hover_timer.stop()
+        event.acceptProposedAction()
+
+    def dragLeaveEvent(self, event):
+        self._hover_tab_index = -1
+        self._hover_timer.stop()
+        if self._drop_indicator_x is not None:
+            self._drop_indicator_x = None
+            self.update()
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event):
+        self._hover_tab_index = -1
+        self._hover_timer.stop()
+        if self._drop_indicator_x is not None:
+            self._drop_indicator_x = None
+            self.update()
+
+        mime = event.mimeData()
+        if mime.hasFormat(MIME_TAK_TAB):
+            try:
+                src_tab = bytes(mime.data(MIME_TAK_TAB)).decode('utf-8')
+            except Exception:
+                event.ignore()
+                return
+            dst_idx, _ = self._compute_drop_position(event_pos(event))
+            event.setDropAction(QtCore.Qt.MoveAction)
+            event.accept()
+            self.tabReorderRequested.emit(src_tab, dst_idx)
+            return
+
+        event.ignore()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self._drop_indicator_x is None:
+            return
+        painter = QtGui.QPainter(self)
+        x = max(1, min(self._drop_indicator_x, max(1, self.width() - 3)))
+        h = max(8, self.height() - 4)
+        color = QtGui.QColor(88, 166, 255)
+        painter.fillRect(QtCore.QRect(x, 2, 2, h), color)
+        painter.fillRect(QtCore.QRect(x - 2, 2, 6, 3), color)
+        painter.fillRect(QtCore.QRect(x - 2, h - 1, 6, 3), color)
+        painter.end()
+
+
 class DragHoverTabWidget(QtWidgets.QTabWidget):
-    """QTabWidget that switches tabs when hovering during a drag and provides tab context menu."""
+    """QTabWidget supporting MMB tab reordering, drag-hover switching, and tab context menu."""
 
     addTabRequested = QtCore.Signal()
     addFrameRequested = QtCore.Signal(str)
     renameTabRequested = QtCore.Signal(str)
     moveTabRequested = QtCore.Signal(str, int)
+    tabReorderRequested = QtCore.Signal(str, int)
     deleteTabRequested = QtCore.Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._hover_tab_index = -1
-        self._hover_timer = QtCore.QTimer(self)
-        self._hover_timer.setSingleShot(True)
-        self._hover_timer.setInterval(350)
-        self._hover_timer.timeout.connect(self._switch_to_hovered_tab)
-
-        bar = self.tabBar()
-        bar.setAcceptDrops(True)
-        bar.installEventFilter(self)
+        bar = _DraggableTabBar(self)
+        self.setTabBar(bar)
+        bar.tabReorderRequested.connect(self.tabReorderRequested)
+        bar.hoverSwitchRequested.connect(self._switch_to_tab)
         bar.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
         bar.customContextMenuRequested.connect(self._show_tab_context_menu)
 
-    def eventFilter(self, obj, event):
-        if obj is self.tabBar():
-            etype = event.type()
-            if etype in (QtCore.QEvent.DragEnter, QtCore.QEvent.DragMove):
-                tab_idx = self.tabBar().tabAt(event_pos(event))
-                if tab_idx >= 0 and tab_idx != self.currentIndex():
-                    if tab_idx != self._hover_tab_index:
-                        self._hover_tab_index = tab_idx
-                        self._hover_timer.start()
-                else:
-                    self._hover_tab_index = -1
-                    self._hover_timer.stop()
-                event.acceptProposedAction()
-                return True
-            elif etype in (QtCore.QEvent.DragLeave, QtCore.QEvent.Drop):
-                self._hover_tab_index = -1
-                self._hover_timer.stop()
-        return super().eventFilter(obj, event)
-
-    def _switch_to_hovered_tab(self):
-        if 0 <= self._hover_tab_index < self.count():
-            self.setCurrentIndex(self._hover_tab_index)
+    def _switch_to_tab(self, index):
+        if 0 <= index < self.count():
+            self.setCurrentIndex(index)
 
     def _show_tab_context_menu(self, local_pos):
         bar = self.tabBar()

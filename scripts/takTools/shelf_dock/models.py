@@ -546,6 +546,28 @@ class ShelfStore:
             self.save_all()
         return True
 
+    def move_tab_to_index(self, tab_name, dst_index, auto_save=True):
+        """Move an entire tab to insertion index dst_index."""
+        tabs = self.get_tab_names()
+        if tab_name not in tabs:
+            return False
+        src_idx = tabs.index(tab_name)
+        if dst_index == src_idx or dst_index == src_idx + 1:
+            return False
+
+        tabs.pop(src_idx)
+        target = dst_index - 1 if src_idx < dst_index else dst_index
+        target = max(0, min(target, len(tabs)))
+        tabs.insert(target, tab_name)
+
+        reordered = []
+        for t in tabs:
+            reordered.extend(self.get_sections_for_tab(t))
+        self.task_sections = reordered
+        if auto_save:
+            self.save_all()
+        return True
+
     # ---- Search ----
     def search(self, query, limit=100):
         """Search all tools across Common and Task sections ordered by relevance."""

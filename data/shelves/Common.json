@@ -1,11 +1,11 @@
 {
     "shelfButtonInfos": [
         {
-            "label": "Scene Setup",
-            "annotation": "Set maya preferences for a scene.",
-            "image1": "render.png",
-            "imageOverlayLabel": "",
-            "command": "import takTools.pipeline.tak_shotSetUp as tak_shotSetUp\nimport importlib\nimportlib.reload(tak_shotSetUp)\ntak_shotSetUp.UI()",
+            "label": "Horizontal Layout Script Eitor",
+            "annotation": "Layout script editor horizontally",
+            "image1": "defaultTwoSideBySideLayout.png",
+            "imageOverlayLabel": "script",
+            "command": "from importlib import reload\nfrom takTools.utils import qtUtil; reload(qtUtil)\nqtUtil.editScriptEditorHorizontal()",
             "sourceType": "python",
             "noDefaultPopup": true
         },
@@ -46,15 +46,6 @@
             "noDefaultPopup": true
         },
         {
-            "label": "Select Hierarchy",
-            "annotation": "Select all the children of the current selection",
-            "image1": "selectByHierarchy.png",
-            "imageOverlayLabel": "",
-            "command": "SelectHierarchy",
-            "sourceType": "mel",
-            "noDefaultPopup": true
-        },
-        {
             "label": "Freeze Transform",
             "annotation": "Freeze Transformations",
             "image1": "FreezeTransform.png",
@@ -82,15 +73,6 @@
             "noDefaultPopup": true
         },
         {
-            "label": "Component Editor",
-            "annotation": "Component Editor",
-            "image1": "menuIconWindow.png",
-            "imageOverlayLabel": "cpnt",
-            "command": "ComponentEditor",
-            "sourceType": "mel",
-            "noDefaultPopup": true
-        },
-        {
             "label": "UV Texture Editor",
             "annotation": "UV Texture Editor",
             "image1": "UVEditorUV.png",
@@ -105,6 +87,15 @@
             "image1": "hypershade.png",
             "imageOverlayLabel": "",
             "command": "HypershadeWindow",
+            "sourceType": "mel",
+            "noDefaultPopup": true
+        },
+        {
+            "label": "Bifrost Graph Editor",
+            "annotation": "Display and edit the contents of a Bifrost graph.",
+            "image1": "bifrostCompound.svg",
+            "imageOverlayLabel": "bifrost",
+            "command": "openBifrostGraphEditorFromSelection",
             "sourceType": "mel",
             "noDefaultPopup": true
         },
@@ -231,24 +222,6 @@
             "image1": "objectSet.svg",
             "imageOverlayLabel": "",
             "command": "from importlib import reload; import setManager as sm; reload(sm)\nsmGUI = sm.gui.ManagerGUI()\nsmGUI.show()",
-            "sourceType": "python",
-            "noDefaultPopup": true
-        },
-        {
-            "label": "Horizontal Layout Script Eitor",
-            "annotation": "Layout script editor horizontally",
-            "image1": "defaultTwoSideBySideLayout.png",
-            "imageOverlayLabel": "script",
-            "command": "from importlib import reload\nfrom takTools.utils import qtUtil; reload(qtUtil)\nqtUtil.editScriptEditorHorizontal()",
-            "sourceType": "python",
-            "noDefaultPopup": true
-        },
-        {
-            "label": "GPT Maya",
-            "annotation": "ChatGPT for Maya",
-            "image1": "ChatGPT_logo.png",
-            "imageOverlayLabel": "",
-            "command": "\nfrom imp import reload\nimport chatmaya; reload(chatmaya)\nchatmaya.run()\n",
             "sourceType": "python",
             "noDefaultPopup": true
         },

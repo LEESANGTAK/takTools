@@ -268,6 +268,7 @@ class TakToolsDockWidget(MayaQWidgetDockableMixin, QtWidgets.QWidget):
         self.task_tabs.addFrameRequested.connect(self._prompt_add_frame)
         self.task_tabs.renameTabRequested.connect(self._prompt_rename_tab)
         self.task_tabs.moveTabRequested.connect(self._move_tab)
+        self.task_tabs.tabReorderRequested.connect(self._reorder_tab)
         self.task_tabs.deleteTabRequested.connect(self._prompt_delete_tab)
 
         self.shelf_splitter.setStretchFactor(0, 0)
@@ -885,6 +886,10 @@ class TakToolsDockWidget(MayaQWidgetDockableMixin, QtWidgets.QWidget):
 
     def _move_tab(self, tab_name, direction):
         if self.store.move_tab(tab_name, direction, auto_save=True):
+            self._rebuild_all_shelves(select_tab=tab_name)
+
+    def _reorder_tab(self, tab_name, dst_index):
+        if self.store.move_tab_to_index(tab_name, dst_index, auto_save=True):
             self._rebuild_all_shelves(select_tab=tab_name)
 
     def _prompt_delete_tab(self, tab_name):

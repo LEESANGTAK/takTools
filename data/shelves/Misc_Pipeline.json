@@ -1,0 +1,44 @@
+{
+    "order": "01",
+    "tabName": "Misc",
+    "frameName": "Pipeline",
+    "collapse": false,
+    "shelfButtonInfos": [
+        {
+            "label": "Project Folder Setup",
+            "annotation": "Create folder structure.",
+            "image1": "folder-new.png",
+            "imageOverlayLabel": "project",
+            "command": "import takTools.pipeline.tak_prjFolderSetup as tak_prjFolderSetup\nimport importlib\nimportlib.reload(tak_prjFolderSetup)\ntak_prjFolderSetup.UI()",
+            "sourceType": "python",
+            "noDefaultPopup": true
+        },
+        {
+            "label": "Scene Setup",
+            "annotation": "Set maya preferences for a scene.",
+            "image1": "render.png",
+            "imageOverlayLabel": "",
+            "command": "import takTools.pipeline.tak_shotSetUp as tak_shotSetUp\nimport importlib\nimportlib.reload(tak_shotSetUp)\ntak_shotSetUp.UI()",
+            "sourceType": "python",
+            "noDefaultPopup": true
+        },
+        {
+            "label": "Save Scene Info",
+            "annotation": "Save specific scene information as a file.",
+            "image1": "save.png",
+            "imageOverlayLabel": "info",
+            "command": "import takTools.pipeline.tak_saveSceneInfo as tak_saveSceneInfo\nimport importlib\nimportlib.reload(tak_saveSceneInfo)\ntak_saveSceneInfo.ui()",
+            "sourceType": "python",
+            "noDefaultPopup": true
+        },
+        {
+            "label": "Cleanup Scene",
+            "annotation": "Remove unknown nodes, plugins, callbacks, scriptjobs",
+            "image1": "cleanupScene.png",
+            "imageOverlayLabel": "",
+            "command": "from takTools.utils import globalUtil;import importlib;importlib.reload(globalUtil); globalUtil.cleanupMayaScene()",
+            "sourceType": "python",
+            "noDefaultPopup": true
+        }
+    ]
+}

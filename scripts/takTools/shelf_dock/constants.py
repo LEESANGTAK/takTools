@@ -29,6 +29,7 @@ SHELF_BUTTON_DEFAULT_LABEL = 'User_Script'
 COMMON_SHELF_ID = 'Common'
 
 MIME_TAK_BUTTON = 'application/x-taktools-shelf-button'
+MIME_TAK_TAB = 'application/x-taktools-shelf-tab'
 WORKSPACE_CONTROL_NAME = 'takToolsWorkspaceControl'
 LEGACY_WIN_NAME = 'takToolsWin'
 LEGACY_DOCK_NAME = 'takTools'
