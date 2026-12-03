@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Tak Tools v3.0.0 사용자 도움말</title>
+<style>
+  :root {
+    --bg: #1e1e1e;
+    --bg-panel: #262626;
+    --bg-card: #2e2e2e;
+    --bg-header: #383838;
+    --border: #474747;
+    --text: #e0e0e0;
+    --text-muted: #a6a6a6;
+    --accent: #5285a6;
+    --accent-bright: #58a6ff;
+    --warn-bg: rgba(210, 153, 34, 0.12);
+    --warn-border: #d29922;
+    --tip-bg: rgba(82, 133, 166, 0.16);
+    --tip-border: #58a6ff;
+    --kbd-bg: #3b3b3b;
+    --kbd-border: #5c5c5c;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Malgun Gothic", "맑은 고딕", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 14.5px;
+    line-height: 1.68;
+  }
+
+  a {
+    color: var(--accent-bright);
+    text-decoration: none;
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
+
+  code {
+    background: #171717;
+    border: 1px solid #3c3c3c;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 0.9em;
+    color: #9cdcfe;
+  }
+
+  kbd {
+    display: inline-block;
+    padding: 1px 6px;
+    font-family: Consolas, "Segoe UI", monospace;
+    font-size: 0.85em;
+    font-weight: 600;
+    color: #f2f2f2;
+    background: var(--kbd-bg);
+    border: 1px solid var(--kbd-border);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    vertical-align: middle;
+  }
+
+  .layout {
+    display: flex;
+    min-height: 100vh;
+  }
+
+  /* Left Sidebar TOC */
+  .sidebar {
+    width: 270px;
+    flex-shrink: 0;
+    background: var(--bg-panel);
+    border-right: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    padding: 20px 16px;
+  }
+
+  .brand {
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 14px;
+  }
+
+  .brand h1 {
+    margin: 0;
+    font-size: 20px;
+    color: #ffffff;
+    letter-spacing: -0.2px;
+  }
+
+  .brand .version {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 2px 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #ffffff;
+    background: var(--accent);
+    border-radius: 10px;
+  }
+
+  .toc-search {
+    width: 100%;
+    padding: 8px 10px;
+    margin-bottom: 14px;
+    background: #1a1a1a;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 13px;
+    outline: none;
+  }
+
+  .toc-search:focus {
+    border-color: var(--accent-bright);
+  }
+
+  .search-status {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin: -8px 0 12px 2px;
+    min-height: 18px;
+  }
+
+  .toc {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  .toc li {
+    margin-bottom: 4px;
+  }
+
+  .toc a {
+    display: block;
+    padding: 6px 10px;
+    border-radius: 5px;
+    color: #cfcfcf;
+    font-size: 13.5px;
+    border-left: 3px solid transparent;
+  }
+
+  .toc a:hover,
+  .toc a.active {
+    background: #333333;
+    color: #ffffff;
+    border-left-color: var(--accent-bright);
+    text-decoration: none;
+  }
+
+  /* Main Content */
+  .content {
+    flex: 1;
+    max-width: 960px;
+    padding: 28px 40px 64px 40px;
+    margin: 0 auto;
+  }
+
+  .hero {
+    background: linear-gradient(135deg, #27323b 0%, #262626 100%);
+    border: 1px solid #445868;
+    border-top: 3px solid var(--accent-bright);
+    border-radius: 8px;
+    padding: 22px 26px;
+    margin-bottom: 26px;
+  }
+
+  .hero h2 {
+    margin: 0 0 8px 0;
+    font-size: 22px;
+    color: #ffffff;
+  }
+
+  .hero p {
+    margin: 0;
+    color: #d0d7de;
+  }
+
+  section.doc-section {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 22px;
+    overflow: hidden;
+  }
+
+  section.doc-section.hidden-by-search {
+    display: none;
+  }
+
+  .section-head {
+    background: var(--bg-header);
+    padding: 12px 20px;
+    border-bottom: 1px solid #222222;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .section-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 5px;
+    background: var(--accent);
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .section-head h2 {
+    margin: 0;
+    font-size: 17px;
+    color: #ffffff;
+  }
+
+  .section-body {
+    padding: 18px 22px;
+  }
+
+  h3 {
+    margin: 18px 0 8px 0;
+    font-size: 15px;
+    color: #9cdcfe;
+  }
+
+  h3:first-child {
+    margin-top: 0;
+  }
+
+  p {
+    margin: 0 0 10px 0;
+  }
+
+  ul, ol {
+    margin: 6px 0 12px 0;
+    padding-left: 22px;
+  }
+
+  li {
+    margin-bottom: 5px;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0 14px 0;
+    font-size: 13.5px;
+  }
+
+  th, td {
+    text-align: left;
+    padding: 8px 11px;
+    border: 1px solid #444444;
+    vertical-align: top;
+  }
+
+  th {
+    background: #353535;
+    color: #ffffff;
+    font-weight: 600;
+  }
+
+  tr:nth-child(even) td {
+    background: rgba(255, 255, 255, 0.02);
+  }
+
+  .callout {
+    border-left: 4px solid var(--tip-border);
+    background: var(--tip-bg);
+    padding: 10px 14px;
+    border-radius: 0 6px 6px 0;
+    margin: 12px 0;
+    font-size: 13.5px;
+  }
+
+  .callout.warn {
+    border-left-color: var(--warn-border);
+    background: var(--warn-bg);
+  }
+
+  .callout strong {
+    color: #ffffff;
+  }
+
+  mark.hl {
+    background: #b58900;
+    color: #000000;
+    padding: 0 2px;
+    border-radius: 2px;
+  }
+
+  .footer {
+    margin-top: 28px;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 12.5px;
+  }
+
+  @media (max-width: 860px) {
+    .layout {
+      flex-direction: column;
+    }
+    .sidebar {
+      width: 100%;
+      height: auto;
+      position: static;
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+    }
+    .content {
+      padding: 20px 18px 40px 18px;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">
+      <h1>Tak Tools 도움말</h1>
+      <span class="version">Version 3.0.0 (Qt)</span>
+    </div>
+    <input id="docSearch" class="toc-search" type="search" placeholder="도움말 검색 (예: 드래그, 백업, 45)..." />
+    <div id="searchStatus" class="search-status"></div>
+    <ul class="toc" id="tocList">
+      <li><a href="#sec-overview">1. 소개 및 화면 구성</a></li>
+      <li><a href="#sec-run-search">2. 툴 실행 및 검색</a></li>
+      <li><a href="#sec-edit">3. 툴 추가 · 편집 · 컨텍스트 메뉴</a></li>
+      <li><a href="#sec-dnd">4. 드래그 앤 드롭 (Drag &amp; Drop)</a></li>
+      <li><a href="#sec-tabs-frames">5. 탭 및 프레임 관리</a></li>
+      <li><a href="#sec-prefs">6. 환경 설정 (Preferences)</a></li>
+      <li><a href="#sec-files">7. 저장 · 백업 · 파일 구조</a></li>
+      <li><a href="#sec-hotkeys">8. 단축키 및 마킹 메뉴</a></li>
+      <li><a href="#sec-update">9. 업데이트 및 활용 팁</a></li>
+    </ul>
+  </aside>
+
+  <main class="content">
+    <div class="hero">
+      <h2>Tak Tools 사용자 가이드</h2>
+      <p>Maya 작업용 커스텀 셸프 런처와 네이티브 Outliner를 하나로 통합한 Qt 기반 도킹 패널입니다. 툴 검색, 드래그 앤 드롭 편집, 탭/프레임 커스터마이징, 자동 저장 기능을 제공합니다.</p>
+    </div>
+
+    <!-- 1. 소개 및 화면 구성 -->
+    <section class="doc-section" id="sec-overview">
+      <div class="section-head">
+        <span class="section-num">1</span>
+        <h2>소개 및 화면 구성</h2>
+      </div>
+      <div class="section-body">
+        <p><code>from takTools import tak_tools; tak_tools.UI()</code> 실행 시 Maya 좌측 영역에 도킹되는 메인 창이 열립니다. 창 경계를 드래그해 다른 Maya 도킹 영역으로 옮기거나 플로팅 창으로 분리할 수 있습니다.</p>
+        <table>
+          <thead>
+            <tr><th style="width: 26%;">영역</th><th>설명</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>메뉴 바</strong></td><td><code>File</code>(저장·백업·폴더 열기), <code>Edit</code>(툴 추가·셸프 관리·환경 설정), <code>Help</code>(도움말·업데이트·단축키·정보)로 구성됩니다.</td></tr>
+            <tr><td><strong>검색 바</strong></td><td>라벨, 툴팁, 실행 명령어를 통합 검색합니다. 검색어를 입력하면 셸프 영역이 인라인 검색 결과 목록으로 전환됩니다.</td></tr>
+            <tr><td><strong>Common 셸프</strong></td><td>상단에 항상 고정 표시되는 공용 툴 영역입니다. 자주 쓰는 툴을 배치하기 좋습니다.</td></tr>
+            <tr><td><strong>Task Tabs &amp; 프레임</strong></td><td><code>Animation</code>, <code>Fx</code>, <code>Misc</code>, <code>Modeling</code>, <code>Rigging</code> 등 작업별 탭과 접이식(Collapsible) 프레임으로 툴을 분류합니다.</td></tr>
+            <tr><td><strong>하단 Outliner</strong></td><td>Maya 네이티브 Outliner 패널이 임베드되어 있어 별도 Outliner 창 없이도 씬 계층을 함께 제어할 수 있습니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 2. 툴 실행 및 검색 -->
+    <section class="doc-section" id="sec-run-search">
+      <div class="section-head">
+        <span class="section-num">2</span>
+        <h2>툴 실행 및 검색</h2>
+      </div>
+      <div class="section-body">
+        <h3>툴 실행 및 툴팁</h3>
+        <ul>
+          <li>아이콘을 <strong>좌클릭(LMB)</strong>하면 등록된 Python 또는 MEL 명령어가 즉시 실행됩니다.</li>
+          <li>아이콘 위에 마우스를 올리면 툴 이름과 상세 설명(Annotation)이 툴팁으로 표시됩니다.</li>
+        </ul>
+
+        <h3>인라인 빠른 검색</h3>
+        <ul>
+          <li>상단 검색창에 키워드를 입력하면 <strong>라벨 &gt; 툴팁 &gt; 명령어</strong> 우선순위로 최대 100개 결과를 즉시 표시합니다.</li>
+          <li><kbd>Enter</kbd>: 현재 선택된 결과(또는 최상단 결과)를 즉시 실행합니다.</li>
+          <li><strong>더블 클릭</strong>: 해당 툴을 즉시 실행합니다.</li>
+          <li><kbd>Esc</kbd> 또는 입력창 우측 지우기(X) 버튼: 검색을 종료하고 원래 셸프 화면으로 돌아갑니다.</li>
+          <li><strong>Locate</strong> 버튼: 검색을 닫고 해당 툴이 속한 탭으로 이동해 접힌 프레임을 펼치고 자동 스크롤한 뒤, 해당 아이콘이 <strong>2배 크기로 팝업되었다가 제자리로 돌아가는</strong> 강조 애니메이션을 재생합니다.</li>
+          <li>검색 결과 행 우클릭 메뉴: <code>Run Tool</code>, <code>Locate in Shelf</code>, <code>Edit...</code>, <code>Copy Command</code>를 지원합니다.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 3. 툴 추가 · 편집 · 컨텍스트 메뉴 -->
+    <section class="doc-section" id="sec-edit">
+      <div class="section-head">
+        <span class="section-num">3</span>
+        <h2>툴 추가 · 편집 · 컨텍스트 메뉴</h2>
+      </div>
+      <div class="section-body">
+        <h3>툴 아이콘 우클릭 메뉴</h3>
+        <ul>
+          <li><strong>Edit...</strong>: 툴 이름, 툴팁, 오버레이 라벨, 아이콘, 명령어를 편집하는 창을 엽니다.</li>
+          <li><strong>Duplicate</strong>: 바로 오른쪽에 동일한 툴을 <code>Copy</code> 접미사로 복제합니다.</li>
+          <li><strong>Move to</strong>: 원하는 섹션(Common 또는 다른 탭/프레임)으로 툴을 즉시 이동합니다.</li>
+          <li><strong>Send to Maya Shelf</strong>: 현재 활성화된 Maya 기본 셸프 탭에 해당 툴을 버튼으로 전송합니다.</li>
+          <li><strong>Copy Command</strong>: 툴의 실행 스크립트를 클립보드에 복사합니다.</li>
+          <li><strong>Delete</strong>: 확인 후 해당 툴을 삭제합니다.</li>
+        </ul>
+
+        <h3>Tool Edit 창 (비모달 지원)</h3>
+        <ul>
+          <li><strong>아이콘 미리보기 / Test Run</strong>: 상단 미리보기 아이콘 또는 <code>Test Run</code> 버튼을 누르면 저장 전에도 현재 명령어를 테스트 실행할 수 있습니다.</li>
+          <li><strong>비모달(Modeless) 동작</strong>: 편집 창이 열려 있는 상태에서도 테스트로 실행한 툴 창이나 Maya 뷰포트를 자유롭게 조작하고 닫을 수 있습니다.</li>
+          <li><strong>아이콘 지정 방법 3가지</strong>:
+            <ol>
+              <li><em>Browse Maya Built-in Icons</em>: <code>TakMayaResourceBrowser</code>로 Maya 내장 리소스 아이콘 선택</li>
+              <li><em>Open Icon Maker</em>: <code>Icon Maker</code>로 텍스트/배경 기반 커스텀 아이콘 제작</li>
+              <li><em>Browse Icon File</em>: 로컬 이미지 파일(<code>.png</code>, <code>.xpm</code>, <code>.bmp</code>, <code>.svg</code>, <code>.jpg</code>) 선택</li>
+            </ol>
+          </li>
+          <li><strong>Overlay Label</strong>: 아이콘 하단에 짧은 식별 텍스트를 덧씌워 표시합니다.</li>
+          <li><strong>Command Language</strong>: <code>Python</code> 또는 <code>MEL</code>을 선택합니다.</li>
+        </ul>
+
+        <h3>새 툴 추가 방법</h3>
+        <ul>
+          <li>프레임 내부 빈 공간 우클릭 &rarr; <code>Add New Tool...</code></li>
+          <li>프레임 헤더 우클릭 &rarr; <code>Add New Tool...</code></li>
+          <li>상단 메뉴 <code>Edit &gt; Add Tool to Current Shelf...</code></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 4. 드래그 앤 드롭 -->
+    <section class="doc-section" id="sec-dnd">
+      <div class="section-head">
+        <span class="section-num">4</span>
+        <h2>드래그 앤 드롭 (Drag &amp; Drop)</h2>
+      </div>
+      <div class="section-body">
+        <table>
+          <thead>
+            <tr><th style="width: 30%;">동작</th><th>결과</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><kbd>MMB</kbd> 드래그 (내부)</td><td>같은 프레임 내 순서를 바꾸거나 다른 프레임/<code>Common</code> 영역으로 툴을 <strong>이동</strong>합니다.</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>MMB</kbd> 드래그</td><td>원본을 유지한 채 대상 위치로 툴을 <strong>복사</strong>합니다.</td></tr>
+            <tr><td>드래그 중 탭 위에 호버</td><td>약 <code>0.35초</code> 머무르면 해당 Task 탭으로 자동 전환되어 다른 탭 프레임에도 바로 놓을 수 있습니다.</td></tr>
+            <tr><td>드래그 중 접힌 프레임 헤더 호버</td><td>약 <code>0.4초</code> 머무르면 접혀 있던 프레임이 자동으로 펼쳐집니다.</td></tr>
+            <tr><td>Maya 기본 셸프 &rarr; Tak Tools</td><td>Maya 상단 기본 셸프 버튼을 드래그해 놓으면 원본 삭제 없이 Tak Tools로 복사 등록됩니다.</td></tr>
+            <tr><td>스크립트 텍스트 &rarr; Tak Tools</td><td>Script Editor 등에서 선택한 코드 텍스트를 드래그해 놓으면 Python/MEL을 자동 판별해 새 툴 추가 창이 열립니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. 탭 및 프레임 관리 -->
+    <section class="doc-section" id="sec-tabs-frames">
+      <div class="section-head">
+        <span class="section-num">5</span>
+        <h2>탭 및 프레임 관리</h2>
+      </div>
+      <div class="section-body">
+        <h3>프레임 접기 및 관리</h3>
+        <ul>
+          <li>프레임 헤더를 <strong>좌클릭</strong>하면 접기/펼치기가 전환되며, 접힘 상태는 JSON에 자동 저장됩니다.</li>
+          <li>프레임 헤더 또는 빈 공간 우클릭으로 <code>Rename Frame...</code>, <code>Move Frame Up</code>, <code>Move Frame Down</code>, <code>Delete Frame</code>을 실행할 수 있습니다.</li>
+        </ul>
+
+        <h3>탭 우클릭 메뉴</h3>
+        <ul>
+          <li><code>Add New Tab...</code>: 새 탭과 초기 프레임을 생성합니다.</li>
+          <li><code>Add Frame to "..."...</code>: 선택한 탭 아래에 새 프레임을 추가합니다.</li>
+          <li><code>Rename Tab "..."...</code> / <code>Move Tab Left</code> / <code>Move Tab Right</code> / <code>Delete Tab "..."...</code>를 지원합니다.</li>
+        </ul>
+
+        <h3>일괄 관리 창</h3>
+        <p>상단 메뉴 <code>Edit &gt; Manage Shelves &amp; Tabs...</code>를 열면 모든 Task 프레임의 순서, 생성, 이름 변경, 삭제를 목록에서 한 번에 관리할 수 있습니다.</p>
+      </div>
+    </section>
+
+    <!-- 6. 환경 설정 -->
+    <section class="doc-section" id="sec-prefs">
+      <div class="section-head">
+        <span class="section-num">6</span>
+        <h2>환경 설정 (Preferences)</h2>
+      </div>
+      <div class="section-body">
+        <p>상단 메뉴 <code>Edit &gt; Preferences...</code>에서 레이아웃 설정을 변경하면 <code>data/preferences.ini</code>에 저장되며 즉시 창 크기에 반영됩니다.</p>
+        <table>
+          <thead>
+            <tr><th style="width: 28%;">항목</th><th style="width: 22%;">범위 / 기본값</th><th>설명</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Outliner Percentage</strong></td><td><code>10 ~ 85%</code> (기본 <code>50%</code>)</td><td>전체 높이 중 하단 Outliner가 차지하는 비율을 지정합니다.</td></tr>
+            <tr><td><strong>Common Tab Max Rows</strong></td><td><code>1 ~ 10</code> (기본 <code>3</code>)</td><td>상단 <code>Common</code> 영역에 스크롤 없이 보여줄 기본 행 수입니다.</td></tr>
+            <tr><td><strong>Default Task Tab</strong></td><td>기본 <code>Rigging</code></td><td>Tak Tools를 열 때 기본으로 선택되는 Task 탭입니다.</td></tr>
+            <tr><td><strong>Icon Size</strong></td><td><code>16 ~ 96 px</code> (기본 <code>45 px</code>)</td><td>셸프 버튼 아이콘 크기를 조절합니다.</td></tr>
+            <tr><td><strong>Preferred Icons Per Row</strong></td><td><code>3 ~ 30</code> (기본 <code>10</code>)</td><td>한 줄에 배치할 기준 아이콘 수에 맞춰 창 가로 폭을 자동 조절합니다.</td></tr>
+          </tbody>
+        </table>
+        <div class="callout">
+          <strong>자동 균등 정렬:</strong> 세로 스크롤바가 없는 탭이나 <code>Common</code> 영역에서는 남은 가로 여백을 아이콘 간격에 고르게 분배해 좌우 끝까지 정렬되며, 스크롤바가 나타나는 탭에서도 행당 아이콘 수는 그대로 유지됩니다.
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. 저장 · 백업 · 파일 구조 -->
+    <section class="doc-section" id="sec-files">
+      <div class="section-head">
+        <span class="section-num">7</span>
+        <h2>저장 · 백업 · 파일 구조</h2>
+      </div>
+      <div class="section-body">
+        <h3>File 메뉴 기능</h3>
+        <ul>
+          <li><strong>자동 저장</strong>: 툴 추가·수정·삭제·이동 및 프레임 접기 변경 시 해당 JSON 파일에 즉시 안전하게(원자적 교체 방식) 저장됩니다.</li>
+          <li><strong>Save All</strong>: 모든 섹션의 순서를 정규화하고 전체 JSON을 디스크에 다시 저장합니다.</li>
+          <li><strong>Restore Session Backup</strong>: 현재 Tak Tools 창을 처음 열었을 때의 스냅샷 상태로 셸프 구성을 되돌립니다.</li>
+          <li><strong>Reload from Disk</strong>: 외부 에디터나 Git으로 수정된 <code>data/shelves/*.json</code> 파일을 디스크에서 다시 읽어옵니다.</li>
+          <li><strong>Open Shelves Folder</strong>: 탐색기에서 셸프 JSON 폴더를 엽니다.</li>
+        </ul>
+
+        <h3>주요 데이터 경로</h3>
+        <ul>
+          <li><code>data/shelves/Common.json</code>: 상단 Common 셸프 데이터</li>
+          <li><code>data/shelves/&lt;TabName&gt;_&lt;FrameName&gt;.json</code>: 각 Task 탭 프레임별 데이터</li>
+          <li><code>data/preferences.ini</code>: 창/아이콘 사용자 환경 설정</li>
+          <li><code>icons/</code>: 기본 아이콘 및 커스텀 아이콘 디렉터리</li>
+          <li><code>docs/help.html</code>: 현재 도움말 문서 파일</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 8. 단축키 및 마킹 메뉴 -->
+    <section class="doc-section" id="sec-hotkeys">
+      <div class="section-head">
+        <span class="section-num">8</span>
+        <h2>단축키 및 마킹 메뉴</h2>
+      </div>
+      <div class="section-body">
+        <p>상단 메뉴 <code>Help &gt; Hotkeys Info</code>에서도 언제든 확인할 수 있습니다.</p>
+        <table>
+          <thead>
+            <tr><th style="width: 20%;">카테고리</th><th style="width: 28%;">단축키</th><th>기능</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Marking Menu</td><td><kbd>Shift</kbd> + <kbd>1</kbd> + <kbd>LMB</kbd></td><td>Display Marking Menu</td></tr>
+            <tr><td>Marking Menu</td><td><kbd>Shift</kbd> + <kbd>2</kbd> + <kbd>LMB</kbd></td><td>Select Marking Menu</td></tr>
+            <tr><td>Marking Menu</td><td><kbd>Shift</kbd> + <kbd>3</kbd> + <kbd>LMB</kbd></td><td>Rigging Marking Menu</td></tr>
+            <tr><td>Marking Menu</td><td><kbd>Shift</kbd> + <kbd>4</kbd> + <kbd>LMB</kbd></td><td>Skinning Marking Menu</td></tr>
+            <tr><td>Display</td><td><kbd>Alt</kbd> + <kbd>C</kbd></td><td>Toggle Vertex Color</td></tr>
+            <tr><td>Display</td><td><kbd>Alt</kbd> + <kbd>F</kbd></td><td>Toggle Color Feedback</td></tr>
+            <tr><td>Display</td><td><kbd>Alt</kbd> + <kbd>W</kbd></td><td>Toggle Wireframe on Shaded</td></tr>
+            <tr><td>Selection</td><td><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>E</kbd></td><td>To Edge Loop</td></tr>
+            <tr><td>Selection</td><td><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>S</kbd></td><td>Selection Component Toggle</td></tr>
+            <tr><td>Selection</td><td><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>A</kbd></td><td>Select All in Hierarchy</td></tr>
+            <tr><td>Rigging</td><td><kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd></td><td>Delete History</td></tr>
+            <tr><td>Rigging</td><td><kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd></td><td>Create Joint on Center</td></tr>
+            <tr><td>Skinning</td><td><kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></td><td>Go to Bind Pose</td></tr>
+            <tr><td>Skinning</td><td><kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>X</kbd></td><td>Toggle Deformers</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 9. 업데이트 및 활용 팁 -->
+    <section class="doc-section" id="sec-update">
+      <div class="section-head">
+        <span class="section-num">9</span>
+        <h2>업데이트 및 활용 팁</h2>
+      </div>
+      <div class="section-body">
+        <ul>
+          <li><strong>Check Update</strong> (<code>Help &gt; Check Update</code>): Git 원격 저장소와 비교해 새 버전이 있으면 <code>git pull</code>로 업데이트하고 Maya 환경 설정·단축키를 반영한 뒤 UI를 다시 엽니다.</li>
+          <li><strong>실수 복구</strong>: 실수로 여러 툴을 지우거나 순서를 망가뜨린 경우 창을 닫기 전에 <code>File &gt; Restore Session Backup</code>을 누르면 세션 시작 시점으로 안전하게 복구됩니다.</li>
+          <li><strong>도구 제작 및 공유</strong>: 팀원과 툴 구성을 공유하려면 <code>File &gt; Open Shelves Folder</code>에서 해당 <code>&lt;Tab&gt;_&lt;Frame&gt;.json</code> 파일과 아이콘 파일을 전달한 뒤 <code>Reload from Disk</code>를 실행하세요.</li>
+        </ul>
+        <div class="callout warn">
+          <strong>참고:</strong> <code>Common.json</code>은 상단 고정 영역이므로 탭/프레임 이름 변경이나 삭제 대상에서 제외됩니다.
+        </div>
+      </div>
+    </section>
+
+    <div class="footer">
+      Tak Tools v3.0.0 (Qt) &mdash; Author: Sangtak Lee (<a href="https://ta-note.com" target="_blank" rel="noopener">ta-note.com</a>)
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  var searchInput = document.getElementById('docSearch');
+  var statusEl = document.getElementById('searchStatus');
+  var sections = Array.prototype.slice.call(document.querySelectorAll('section.doc-section'));
+  var tocLinks = Array.prototype.slice.call(document.querySelectorAll('#tocList a'));
+
+  function filterSections() {
+    var q = (searchInput.value || '').trim().toLowerCase();
+    var visibleCount = 0;
+
+    sections.forEach(function (sec) {
+      if (!q) {
+        sec.classList.remove('hidden-by-search');
+        visibleCount += 1;
+        return;
+      }
+      var text = (sec.textContent || '').toLowerCase();
+      if (text.indexOf(q) !== -1) {
+        sec.classList.remove('hidden-by-search');
+        visibleCount += 1;
+      } else {
+        sec.classList.add('hidden-by-search');
+      }
+    });
+
+    if (!q) {
+      statusEl.textContent = '';
+    } else if (visibleCount === 0) {
+      statusEl.textContent = '일치하는 항목이 없습니다.';
+    } else {
+      statusEl.textContent = visibleCount + '개 섹션이 일치합니다.';
+    }
+  }
+
+  searchInput.addEventListener('input', filterSections);
+
+  tocLinks.forEach(function (link) {
+    link.addEventListener('click', function () {
+      if (searchInput.value) {
+        searchInput.value = '';
+        filterSections();
+      }
+      tocLinks.forEach(function (a) { a.classList.remove('active'); });
+      link.classList.add('active');
+    });
+  });
+})();
+</script>
+</body>
+</html>

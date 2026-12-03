@@ -38,8 +38,9 @@ def getMayaWin():
 
 class TakMayaResourceBrowser(QtWidgets.QDialog):
     TITLE = 'Tak Maya Resource Browser'
-    VERSION = '1.0.1'
+    VERSION = '1.0.2'
     instance = None
+    iconSelected = QtCore.Signal(str)
 
     def __init__(self, parent=getMayaWin()):
         super(TakMayaResourceBrowser, self).__init__(parent)
@@ -50,6 +51,7 @@ class TakMayaResourceBrowser(QtWidgets.QDialog):
 
         self.mayaResourceImages = getMayaResourceImages()
         self.geo = None
+        self._callback = None
 
         self.buildUI()
         self.populateImageList()
@@ -90,8 +92,14 @@ class TakMayaResourceBrowser(QtWidgets.QDialog):
             print('The name "{}" has been copied.'.format(text))
 
     def setTakToolsAddToolImageTextField(self, item):
+        icon_name = item.text()
+        self.iconSelected.emit(icon_name)
+        if self._callback is not None:
+            self._callback(icon_name)
+            self.close()
+            return
         if cmds.textField('iconNameTxtFld', ex=True):
-            cmds.textField('iconNameTxtFld', e=True, text=item.text())
+            cmds.textField('iconNameTxtFld', e=True, text=icon_name)
             self.close()
 
     def showMatchingImages(self):
@@ -121,9 +129,11 @@ class TakMayaResourceBrowser(QtWidgets.QDialog):
         return images
 
     @classmethod
-    def showUI(cls, *args):
+    def showUI(cls, *args, **kwargs):
+        callback = kwargs.get('callback')
         if not cls.instance:
             cls.instance = TakMayaResourceBrowser()
+        cls.instance._callback = callback
         if cls.instance.isHidden():
             cls.instance.show()
         else:
