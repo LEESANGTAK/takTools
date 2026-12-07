@@ -12,6 +12,7 @@ from .constants import (
 from .executor import (
     extract_maya_shelf_button,
     guess_source_type_from_drop,
+    resolve_icon,
     resolve_pixmap,
 )
 from .flow_layout import FlowLayout
