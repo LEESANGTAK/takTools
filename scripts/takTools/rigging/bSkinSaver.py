@@ -15,7 +15,11 @@
 
 
 import os
+import json
+import re
 import shutil
+import struct
+import tempfile
 import difflib
 import maya.OpenMaya as OpenMaya
 import maya.OpenMayaAnim as OpenMayaAnim
@@ -1096,7 +1100,8 @@ class SkinRemapDialog(QDialog):
                 namespace=self.namespace,
                 geometry=False,
                 jointMapping=jointMap,
-                geoMapping=geoMap
+                geoMapping=geoMap,
+                loadBlendShapes=self.geoCheck
             )
             cmds.inViewMessage(amg="<b>bSkinSaver:</b> Skin weights successfully loaded with mapping!", pos='topCenter', fade=True)
             self.accept()
@@ -1119,7 +1124,7 @@ class bSkinSaverUI(QDialog):
         self.setWindowTitle('bSkinSaver')
 
         self.geoCheckBox = QCheckBox("Geometry", parent=self)
-        self.geoCheckBox.setToolTip("If checked, the geometry will be saved/loaded with the skinWeights.\nIf not checked, only the skinWeights will be saved/loaded.")
+        self.geoCheckBox.setToolTip("If checked, the geometry and blendShapes will be saved/loaded with the skinWeights.\nIf not checked, only the skinWeights will be saved/loaded.")
         self.objectsFileLine = QLineEdit('{}/fileName{}'.format(os.path.join(os.path.expanduser("~"), "Downloads"), EXT), parent=self)
         self.selectObjectsFileButton = QPushButton("Set File", parent=self)
         self.saveObjectsButton = QPushButton("Save Weights from selected Objects", parent=self)
@@ -1221,10 +1226,10 @@ class bSkinSaverUI(QDialog):
         geoChecked = self.geoCheckBox.isChecked()
 
         if geoChecked:
-            dirPath = os.path.dirname(filePath.replace('\\', '/'))
-            abcFileName = os.path.basename(filePath).replace(EXT, '.abc')
-            abcFilePath = "{}/{}".format(dirPath, abcFileName)
+            abcFilePath = getAbcFilePath(filePath)
             if os.path.isfile(abcFilePath):
+                if not cmds.pluginInfo('AbcImport', q=True, loaded=True):
+                    cmds.loadPlugin('AbcImport', quiet=True)
                 mel.eval('AbcImport -mode import "{}";'.format(abcFilePath))
             else:
                 cmds.warning("Alembic file not found: {}".format(abcFilePath))
@@ -1260,7 +1265,7 @@ class bSkinSaverUI(QDialog):
                 cmds.inViewMessage(amg="<b>bSkinSaver:</b> Load cancelled.", pos='topCenter', fade=True)
             return
 
-        bLoadSkinValues(False, filePath, namespace, False)
+        bLoadSkinValues(False, filePath, namespace, False, loadBlendShapes=geoChecked)
 
     def loadObjectsSelection(self):
         # Kept for backward compatibility
@@ -1637,6 +1642,353 @@ def bSaveVertexSkinValues(inputFile, ignoreSoftSelection):
 
 
 
+def getAbcFilePath(inputFile):
+    """Return the corresponding .abc file path for the given .sw file path."""
+    nicePath = inputFile.replace('\\', '/')
+    basePath, _ = os.path.splitext(nicePath)
+    return "{}.abc".format(basePath)
+
+
+def getBlendShapeDir(inputFile):
+    """Return the blendShapes export/import directory path for the given .sw file path."""
+    nicePath = inputFile.replace('\\', '/')
+    basePath, _ = os.path.splitext(nicePath)
+    return "{}_blendShapes".format(basePath)
+
+
+def _getBlendShapeTransformLongPaths(bsNode):
+    """Return ordered unique long transform paths deformed by a blendShape node."""
+    bsShapes = cmds.blendShape(bsNode, q=True, geometry=True) or []
+    result = []
+    seen = set()
+    for shape in bsShapes:
+        parents = cmds.listRelatives(shape, parent=True, fullPath=True) or []
+        if not parents:
+            continue
+        parentLong = parents[0]
+        if parentLong not in seen:
+            seen.add(parentLong)
+            result.append(parentLong)
+    return result
+
+
+def getGeometryBlendShapes(geoList):
+    """Return [(bsNode, [geoShortName, ...]), ...] in evaluation order for geoList."""
+    result = []
+    seenNodes = set()
+    for geo in geoList or []:
+        geoLongList = cmds.ls(geo, long=True) or []
+        if not geoLongList:
+            continue
+        geoLong = geoLongList[0]
+        shapes = cmds.listRelatives(geoLong, shapes=True, noIntermediate=True, fullPath=True) or []
+        if not shapes:
+            continue
+        hist = cmds.listHistory(shapes, pruneDagObjects=True) or []
+        for node in reversed(hist):
+            if cmds.nodeType(node) != 'blendShape' or node in seenNodes:
+                continue
+            bsParents = _getBlendShapeTransformLongPaths(node)
+            if geoLong not in bsParents:
+                continue
+            seenNodes.add(node)
+            geoShortNames = [p.split('|')[-1].split(':')[-1] for p in bsParents]
+            result.append((node, geoShortNames))
+    return result
+
+
+def _readSparseWeights(attrPath):
+    """Read non-default (not 1.0) painted weights from a multi-index weight plug."""
+    indices = cmds.getAttr(attrPath, multiIndices=True) or []
+    if not indices:
+        return {}
+
+    vals = cmds.getAttr('{}[*]'.format(attrPath))
+    if isinstance(vals, (list, tuple)) and len(vals) == len(indices):
+        pairs = zip(indices, vals)
+    else:
+        pairs = [(idx, cmds.getAttr('{}[{}]'.format(attrPath, idx))) for idx in indices]
+
+    sparse = {}
+    for idx, val in pairs:
+        fval = float(val)
+        if abs(fval - 1.0) > 1e-6:
+            sparse[str(idx)] = round(fval, 6)
+    return sparse
+
+
+def _collectBlendShapePaintedWeights(bsNode):
+    """Collect painted baseWeights and targetWeights for all target geometries on bsNode."""
+    baseWeights = {}
+    targetWeights = {}
+    geoIndices = cmds.getAttr('{}.inputTarget'.format(bsNode), multiIndices=True) or []
+
+    for geoIdx in geoIndices:
+        baseSparse = _readSparseWeights('{}.inputTarget[{}].baseWeights'.format(bsNode, geoIdx))
+        if baseSparse:
+            baseWeights[str(geoIdx)] = baseSparse
+
+        tgIndices = cmds.getAttr('{}.inputTarget[{}].inputTargetGroup'.format(bsNode, geoIdx), multiIndices=True) or []
+        geoTargetMap = {}
+        for tgIdx in tgIndices:
+            tgSparse = _readSparseWeights(
+                '{}.inputTarget[{}].inputTargetGroup[{}].targetWeights'.format(bsNode, geoIdx, tgIdx)
+            )
+            if tgSparse:
+                geoTargetMap[str(tgIdx)] = tgSparse
+        if geoTargetMap:
+            targetWeights[str(geoIdx)] = geoTargetMap
+
+    return baseWeights, targetWeights
+
+
+def _applyBlendShapePaintedWeights(bsNode, baseWeights, targetWeights):
+    """Restore painted baseWeights and targetWeights onto bsNode."""
+    for geoIdx, wmap in (baseWeights or {}).items():
+        for vtxIdx, val in wmap.items():
+            cmds.setAttr('{}.inputTarget[{}].baseWeights[{}]'.format(bsNode, geoIdx, vtxIdx), float(val))
+
+    for geoIdx, tgMap in (targetWeights or {}).items():
+        for tgIdx, wmap in tgMap.items():
+            for vtxIdx, val in wmap.items():
+                cmds.setAttr(
+                    '{}.inputTarget[{}].inputTargetGroup[{}].targetWeights[{}]'.format(bsNode, geoIdx, tgIdx, vtxIdx),
+                    float(val)
+                )
+
+
+def _packShpString(text):
+    """Pack a string in Maya .shp length-prefixed UTF-8 null-terminated format."""
+    encoded = text.encode('utf-8') + b'\x00'
+    return struct.pack('<I', len(encoded)) + encoded
+
+
+def _createPatchedShpFile(srcShpPath, geoReplacements):
+    """Create a temporary .shp copy with remapped base shape/transform names, or None if unchanged."""
+    needed = [r for r in geoReplacements if r[0] != r[2] or r[1] != r[3]]
+    if not needed:
+        return None
+
+    with open(srcShpPath, 'rb') as f:
+        data = f.read()
+
+    for oldShape, oldTransform, newShape, newTransform in needed:
+        oldPair = _packShpString(oldShape) + _packShpString(oldTransform)
+        newPair = _packShpString(newShape) + _packShpString(newTransform)
+        if oldPair in data:
+            data = data.replace(oldPair, newPair, 1)
+        else:
+            if oldShape != newShape:
+                data = data.replace(_packShpString(oldShape), _packShpString(newShape), 1)
+            if oldTransform != newTransform:
+                data = data.replace(_packShpString(oldTransform), _packShpString(newTransform), 1)
+
+    fd, tmpPath = tempfile.mkstemp(suffix='.shp')
+    try:
+        os.write(fd, data)
+    finally:
+        os.close(fd)
+    return tmpPath.replace('\\', '/')
+
+
+def _getBlendShapeSourceNames(bsNode):
+    """Return (sourceGeometries, sourceShapes) matching the names written into Maya .shp."""
+    bsShapes = cmds.blendShape(bsNode, q=True, geometry=True) or []
+    srcGeos = []
+    srcShapes = []
+    seenParents = set()
+    for shape in bsShapes:
+        parents = cmds.listRelatives(shape, parent=True, fullPath=True) or []
+        if not parents:
+            continue
+        parentLong = parents[0]
+        if parentLong in seenParents:
+            continue
+        seenParents.add(parentLong)
+        srcGeos.append(parentLong.split('|')[-1])
+        srcShapes.append(shape.split('|')[-1])
+    return srcGeos, srcShapes
+
+
+def bSaveBlendShapes(inputFile, selGeos, envelopeOverrides=None):
+    """Export all blendShape nodes affecting selGeos into <base>_blendShapes/ with manifest.json."""
+    bsDir = getBlendShapeDir(inputFile)
+    bsList = getGeometryBlendShapes(selGeos)
+
+    if os.path.isdir(bsDir):
+        shutil.rmtree(bsDir)
+
+    if not bsList:
+        return []
+
+    os.makedirs(bsDir)
+    manifestEntries = []
+
+    for idx, (bsNode, geoShortNames) in enumerate(bsList):
+        bsShortName = bsNode.split('|')[-1].split(':')[-1]
+        safeName = re.sub(r'[^A-Za-z0-9_.-]+', '_', bsShortName)
+        shpFileName = '{:02d}_{}.shp'.format(idx, safeName)
+        shpPath = os.path.join(bsDir, shpFileName).replace('\\', '/')
+
+        cmds.blendShape(bsNode, edit=True, export=shpPath)
+
+        if cmds.attributeQuery('deformationOrder', node=bsNode, exists=True):
+            deformOrder = int(cmds.getAttr('{}.deformationOrder'.format(bsNode)))
+        else:
+            deformOrder = 0
+
+        originVal = cmds.getAttr('{}.origin'.format(bsNode))
+        originStr = 'world' if originVal == 0 else 'local'
+
+        if envelopeOverrides and bsNode in envelopeOverrides:
+            envelope = float(envelopeOverrides[bsNode])
+        else:
+            envelope = float(cmds.getAttr('{}.envelope'.format(bsNode)))
+
+        baseWeights, targetWeights = _collectBlendShapePaintedWeights(bsNode)
+        srcGeos, srcShapes = _getBlendShapeSourceNames(bsNode)
+
+        manifestEntries.append({
+            'name': bsShortName,
+            'geometries': geoShortNames,
+            'sourceGeometries': srcGeos,
+            'sourceShapes': srcShapes,
+            'deformationOrder': deformOrder,
+            'origin': originStr,
+            'envelope': envelope,
+            'file': shpFileName,
+            'baseWeights': baseWeights,
+            'targetWeights': targetWeights,
+        })
+
+    manifestPath = os.path.join(bsDir, 'manifest.json')
+    with open(manifestPath, 'w') as f:
+        json.dump({'version': 1, 'blendShapes': manifestEntries}, f, indent=2)
+
+    print('Saved {} blendShape(s) to {}'.format(len(manifestEntries), bsDir))
+    return manifestEntries
+
+
+def bLoadBlendShapes(inputFile, namespace='', geoMapping=None):
+    """Import blendShape nodes from <base>_blendShapes/manifest.json onto scene geometries."""
+    bsDir = getBlendShapeDir(inputFile)
+    manifestPath = os.path.join(bsDir, 'manifest.json')
+    if not os.path.isfile(manifestPath):
+        return []
+
+    with open(manifestPath, 'r') as f:
+        data = json.load(f)
+
+    entries = data.get('blendShapes', [])
+    if not entries:
+        return []
+
+    # Preserve original evaluation order:
+    # - pre-deformation (0) uses frontOfChain=True which prepends, so apply in reverse order.
+    # - post-deformation (1) uses before=True and other/after (2) uses after=True, both append sequentially.
+    preEntries = [e for e in entries if e.get('deformationOrder', 0) == 0]
+    postEntries = [e for e in entries if e.get('deformationOrder', 0) == 1]
+    afterEntries = [e for e in entries if e.get('deformationOrder', 0) not in (0, 1)]
+    orderedEntries = list(reversed(preEntries)) + postEntries + afterEntries
+
+    importedNodes = []
+    for entry in orderedEntries:
+        shpFile = entry.get('file', '')
+        shpPath = os.path.join(bsDir, shpFile).replace('\\', '/')
+        if not shpFile or not os.path.isfile(shpPath):
+            cmds.warning('BlendShape .shp file not found: {}'.format(shpPath))
+            continue
+
+        rawGeos = entry.get('geometries', [])
+        srcGeos = entry.get('sourceGeometries', rawGeos)
+        srcShapes = entry.get('sourceShapes', [])
+
+        resolvedGeos = []
+        resolvedPairs = []
+        seenGeos = set()
+        for idx, rawGeo in enumerate(rawGeos):
+            if geoMapping and rawGeo in geoMapping and geoMapping[rawGeo]:
+                mappedGeo = geoMapping[rawGeo]
+            else:
+                mappedGeo = rawGeo
+
+            targetGeo = (namespace + mappedGeo) if (namespace and not mappedGeo.startswith(namespace)) else mappedGeo
+            chosen = None
+            if cmds.objExists(targetGeo):
+                chosen = targetGeo
+            elif cmds.objExists(mappedGeo):
+                chosen = mappedGeo
+
+            if chosen and chosen not in seenGeos:
+                seenGeos.add(chosen)
+                resolvedGeos.append(chosen)
+                oldTransform = srcGeos[idx] if idx < len(srcGeos) else rawGeo
+                oldShape = srcShapes[idx] if idx < len(srcShapes) else (oldTransform + 'Shape')
+                resolvedPairs.append((chosen, oldShape, oldTransform))
+
+        if not resolvedGeos:
+            cmds.warning('Target geometry not found for blendShape "{}": {}'.format(
+                entry.get('name', ''), rawGeos
+            ))
+            continue
+
+        rawBsName = entry.get('name', 'blendShape')
+        bsName = (namespace + rawBsName) if (namespace and not rawBsName.startswith(namespace)) else rawBsName
+
+        # Remove existing blendShape with the same name on the target geometry to avoid duplicate nodes on reload
+        existingBsList = getGeometryBlendShapes([resolvedGeos[0]])
+        for existingBs, _ in existingBsList:
+            if existingBs.split('|')[-1] == bsName:
+                cmds.delete(existingBs)
+
+        deformOrder = int(entry.get('deformationOrder', 0))
+        kwargs = {
+            'name': bsName,
+            'origin': entry.get('origin', 'local'),
+        }
+        if deformOrder == 0:
+            kwargs['frontOfChain'] = True
+        elif deformOrder == 1:
+            kwargs['before'] = True
+        else:
+            kwargs['after'] = True
+
+        bsNode = cmds.blendShape(resolvedGeos[0], **kwargs)[0]
+        for extraGeo in resolvedGeos[1:]:
+            cmds.blendShape(bsNode, edit=True, geometry=extraGeo)
+
+        if cmds.attributeQuery('deformationOrder', node=bsNode, exists=True):
+            currOrder = int(cmds.getAttr('{}.deformationOrder'.format(bsNode)))
+            if currOrder != deformOrder:
+                cmds.setAttr('{}.deformationOrder'.format(bsNode), deformOrder)
+
+        # Match .shp embedded base shape/transform names when namespace or geoMapping changed them
+        newSrcGeos, newSrcShapes = _getBlendShapeSourceNames(bsNode)
+        geoReplacements = []
+        for idx, (chosen, oldShape, oldTransform) in enumerate(resolvedPairs):
+            newTransform = newSrcGeos[idx] if idx < len(newSrcGeos) else chosen.split('|')[-1]
+            newShape = newSrcShapes[idx] if idx < len(newSrcShapes) else (newTransform + 'Shape')
+            geoReplacements.append((oldShape, oldTransform, newShape, newTransform))
+
+        patchedShp = _createPatchedShpFile(shpPath, geoReplacements)
+        importPath = patchedShp if patchedShp else shpPath
+        try:
+            cmds.blendShape(bsNode, edit=True, ip=importPath, sd=True)
+        finally:
+            if patchedShp and os.path.isfile(patchedShp):
+                os.remove(patchedShp)
+
+        _applyBlendShapePaintedWeights(bsNode, entry.get('baseWeights'), entry.get('targetWeights'))
+
+        if 'envelope' in entry and cmds.getAttr('{}.envelope'.format(bsNode), settable=True):
+            cmds.setAttr('{}.envelope'.format(bsNode), float(entry['envelope']))
+
+        importedNodes.append(bsNode)
+
+    print('Loaded {} blendShape(s) from {}'.format(len(importedNodes), bsDir))
+    return importedNodes
+
+
 def bSaveSkinValues(inputFile, geometry=False):
     selGeos = getSelectedGeometries()
     if not selGeos:
@@ -1646,13 +1998,30 @@ def bSaveSkinValues(inputFile, geometry=False):
     timeBefore = time.time()
 
     if geometry:
-        nicePath = inputFile.replace('\\', '/')
-        dirPath = os.path.dirname(nicePath)
-        abcFileName = os.path.basename(nicePath).replace(EXT, '.abc')
+        if not cmds.pluginInfo('AbcExport', q=True, loaded=True):
+            cmds.loadPlugin('AbcExport', quiet=True)
+
+        bsList = getGeometryBlendShapes(selGeos)
+        savedEnvelopes = {}
+        for bsNode, _ in bsList:
+            savedEnvelopes[bsNode] = float(cmds.getAttr('{}.envelope'.format(bsNode)))
+
+        abcFilePath = getAbcFilePath(inputFile)
         rootFlags = ''
         for selGeo in selGeos:
             rootFlags += ' -root {0}'.format(selGeo)
-        mel.eval('AbcExport -j "-frameRange 0 0 -stripNamespaces -uvWrite -worldSpace -writeUVSets -dataFormat ogawa {0} -file {1}/{2}";'.format(rootFlags, dirPath, abcFileName))
+
+        try:
+            for bsNode in savedEnvelopes:
+                if cmds.getAttr('{}.envelope'.format(bsNode), settable=True):
+                    cmds.setAttr('{}.envelope'.format(bsNode), 0.0)
+            mel.eval('AbcExport -j "-frameRange 0 0 -stripNamespaces -uvWrite -worldSpace -writeUVSets -dataFormat ogawa {0} -file {1}";'.format(rootFlags, abcFilePath))
+        finally:
+            for bsNode, envVal in savedEnvelopes.items():
+                if cmds.objExists(bsNode) and cmds.getAttr('{}.envelope'.format(bsNode), settable=True):
+                    cmds.setAttr('{}.envelope'.format(bsNode), envVal)
+
+        bSaveBlendShapes(inputFile, selGeos, envelopeOverrides=savedEnvelopes)
 
     output = open(inputFile, 'w')
 
@@ -1670,11 +2039,16 @@ def bSaveSkinValues(inputFile, geometry=False):
         for childIndex in range(newTransform.childCount()):
             childObject = newTransform.child(childIndex)
             if childObject.hasFn(OpenMaya.MFn.kMesh) or childObject.hasFn(OpenMaya.MFn.kNurbsSurface) or childObject.hasFn(OpenMaya.MFn.kCurve):
-                skinCluster = bFindSkinCluster(OpenMaya.MFnDagNode(childObject).partialPathName())
+                fnChildDag = OpenMaya.MFnDagNode(childObject)
+                if fnChildDag.isIntermediateObject():
+                    continue
+                skinCluster = bFindSkinCluster(fnChildDag.partialPathName())
                 if skinCluster is not False:
                     bSkinPath = OpenMaya.MDagPath()
                     fnSkinCluster = OpenMayaAnim.MFnSkinCluster(skinCluster)
-                    fnSkinCluster.getPathAtIndex(0,bSkinPath)
+                    fnSkinCluster.getPathAtIndex(0, bSkinPath)
+                    if OpenMaya.MFnDagNode(bSkinPath).isIntermediateObject():
+                        fnChildDag.getPath(bSkinPath)
                     influenceArray = OpenMaya.MDagPathArray()
                     fnSkinCluster.influenceObjects(influenceArray)
                     influentsCount = influenceArray.length()
@@ -1810,7 +2184,13 @@ def bSkinObject(objectName, fileJoints, weights):
     fnSkinCluster.influenceObjects(influentsArray)
 
     bSkinPath = OpenMaya.MDagPath()
-    fnSkinCluster.getPathAtIndex(fnSkinCluster.indexForOutputConnection(0),bSkinPath)
+    fnSkinCluster.getPathAtIndex(fnSkinCluster.indexForOutputConnection(0), bSkinPath)
+    if OpenMaya.MFnDagNode(bSkinPath).isIntermediateObject():
+        shapeLongList = cmds.ls(shape, long=True) or []
+        if shapeLongList:
+            shapeSel = OpenMaya.MSelectionList()
+            shapeSel.add(shapeLongList[0])
+            shapeSel.getDagPath(0, bSkinPath)
 
     weightStrings = []
     vertexIter = OpenMaya.MItGeometry (bSkinPath)
@@ -1887,19 +2267,22 @@ def bSkinObject(objectName, fileJoints, weights):
     cmds.setAttr('{}.visibility'.format(shape), shapeVisState)
 
 
-def bLoadSkinValues(loadOnSelection, inputFile, namespace='', geometry=False, jointMapping=None, geoMapping=None):
+def bLoadSkinValues(loadOnSelection, inputFile, namespace='', geometry=False, jointMapping=None, geoMapping=None, loadBlendShapes=None):
 
     timeBefore = time.time()
+
+    if loadBlendShapes is None:
+        loadBlendShapes = bool(geometry)
 
     joints = []
     weights = []
     PolygonObject = ""
 
     if geometry:
-        dirPath = os.path.dirname(inputFile.replace('\\', '/'))
-        abcFileName = os.path.basename(inputFile).replace(EXT, '.abc')
-        abcFilePath = "{}/{}".format(dirPath, abcFileName)
+        abcFilePath = getAbcFilePath(inputFile)
         if os.path.isfile(abcFilePath):
+            if not cmds.pluginInfo('AbcImport', q=True, loaded=True):
+                cmds.loadPlugin('AbcImport', quiet=True)
             mel.eval('AbcImport -mode import "{}";'.format(abcFilePath))
 
     if loadOnSelection == True:
@@ -1971,6 +2354,11 @@ def bLoadSkinValues(loadOnSelection, inputFile, namespace='', geometry=False, jo
             if cmds.objExists(PolygonObject):
                 mel.eval("select " + PolygonObject)
                 mel.eval("refresh")
+
+    input.close()
+
+    if loadBlendShapes and not loadOnSelection:
+        bLoadBlendShapes(inputFile, namespace=namespace, geoMapping=geoMapping)
 
     print('done loading weights, it took ', (time.time()-timeBefore), ' seconds.')
 
