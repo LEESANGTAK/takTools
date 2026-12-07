@@ -38,6 +38,7 @@ from .qt_compat import (
     exec_dialog,
     get_cpp_pointer,
     get_maya_main_window,
+    is_valid,
 )
 from .widgets import (
     CollapsibleFrame,
@@ -68,6 +69,17 @@ class _SearchLineEdit(QtWidgets.QLineEdit):
             event.accept()
             return
         super().keyPressEvent(event)
+
+
+def _get_scrollbar_extent():
+    try:
+        app = QtWidgets.QApplication.instance()
+        style = app.style() if app is not None else None
+        if is_valid(style):
+            return max(18, int(style.pixelMetric(QtWidgets.QStyle.PM_ScrollBarExtent)))
+    except Exception:
+        pass
+    return 18
 
 
 class TakToolsDockWidget(MayaQWidgetDockableMixin, QtWidgets.QWidget):
@@ -103,28 +115,26 @@ class TakToolsDockWidget(MayaQWidgetDockableMixin, QtWidgets.QWidget):
             + SHELF_FLOW_MARGIN * 2
         )
 
-        root_layout = self.layout()
-        if root_layout is not None:
-            margins = root_layout.contentsMargins()
-            root_h = margins.left() + margins.right()
-        else:
-            root_h = 4
+        root_h = 4
+        try:
+            root_layout = self.layout()
+            if is_valid(root_layout):
+                margins = root_layout.contentsMargins()
+                root_h = margins.left() + margins.right()
+        except RuntimeError:
+            pass
 
-        common_scroll = getattr(self, 'common_scroll', None)
-        if common_scroll is not None:
-            cm = common_scroll.contentsMargins()
-            common_frame_w = max(common_scroll.frameWidth() * 2, cm.left() + cm.right())
-        else:
-            common_frame_w = 2
+        common_frame_w = 2
+        try:
+            common_scroll = getattr(self, 'common_scroll', None)
+            if is_valid(common_scroll):
+                cm = common_scroll.contentsMargins()
+                common_frame_w = max(common_scroll.frameWidth() * 2, cm.left() + cm.right())
+        except RuntimeError:
+            pass
         task_overhead = TAB_PANE_BORDER * 2 + TAB_BODY_H_MARGIN * 2 + SHELF_FRAME_BORDER * 2
 
-        style = self.style()
-        vbar_w = (
-            style.pixelMetric(QtWidgets.QStyle.PM_ScrollBarExtent)
-            if style is not None
-            else 18
-        )
-        vbar_w = max(18, vbar_w)
+        vbar_w = _get_scrollbar_extent()
 
         overhead = root_h + max(common_frame_w, task_overhead) + vbar_w + 2
         return max(240, container_w + overhead)
@@ -139,16 +149,21 @@ class TakToolsDockWidget(MayaQWidgetDockableMixin, QtWidgets.QWidget):
             + max(0, rows - 1) * SHELF_FLOW_V_SPACING
             + SHELF_FLOW_MARGIN * 2,
         )
-        common_scroll = getattr(self, 'common_scroll', None)
-        if common_scroll is not None:
-            cm = common_scroll.contentsMargins()
-            frame_h = max(common_scroll.frameWidth() * 2, cm.top() + cm.bottom())
-        else:
-            frame_h = 2
+        frame_h = 2
+        try:
+            common_scroll = getattr(self, 'common_scroll', None)
+            if is_valid(common_scroll):
+                cm = common_scroll.contentsMargins()
+                frame_h = max(common_scroll.frameWidth() * 2, cm.top() + cm.bottom())
+        except RuntimeError:
+            pass
         return content_h + frame_h + 2
 
     def sizeHint(self):
-        return QtCore.QSize(self.compute_preferred_width(), 900)
+        try:
+            return QtCore.QSize(self.compute_preferred_width(), 900)
+        except Exception:
+            return QtCore.QSize(528, 900)
 
     # ---- UI Construction ----
     def _build_ui(self):
@@ -344,6 +359,8 @@ class TakToolsDockWidget(MayaQWidgetDockableMixin, QtWidgets.QWidget):
         help_menu.addAction(about_act)
 
     def _apply_splitter_sizes(self):
+        if not is_valid(self):
+            return
         total_h = max(600, self.height())
         ol_ratio = self.prefs.outliner_percentage / 100.0
         ol_h = int(total_h * ol_ratio)
@@ -366,6 +383,8 @@ class TakToolsDockWidget(MayaQWidgetDockableMixin, QtWidgets.QWidget):
 
     def apply_preferred_width(self):
         """Apply preferred width to either floating window or docked Maya splitter pane."""
+        if not is_valid(self):
+            return
         target_w = self.compute_preferred_width()
         self.updateGeometry()
 
@@ -423,6 +442,8 @@ class TakToolsDockWidget(MayaQWidgetDockableMixin, QtWidgets.QWidget):
 
     def apply_preferred_layout(self):
         """Apply preferred width and vertical splitter sizes together."""
+        if not is_valid(self):
+            return
         self.apply_preferred_width()
         self._apply_splitter_sizes()
 
@@ -1042,7 +1063,9 @@ class TakToolsDockWidget(MayaQWidgetDockableMixin, QtWidgets.QWidget):
         self.prefs = new_prefs
         self._rebuild_all_shelves(select_tab=new_prefs.default_task_tab)
         self.apply_preferred_layout()
-        QtCore.QTimer.singleShot(0, self.apply_preferred_layout)
+        QtCore.QTimer.singleShot(
+            0, lambda w=self: w.apply_preferred_layout() if is_valid(w) else None
+        )
 
     def _check_update(self):
         if not _is_git_outdated():
@@ -1070,8 +1093,10 @@ class TakToolsDockWidget(MayaQWidgetDockableMixin, QtWidgets.QWidget):
         """Release Maya panels and child dialogs before closing."""
         self._stop_locate_overlay()
         try:
-            if hasattr(self, 'task_tabs') and self.task_tabs is not None:
-                self.task_tabs.tabBar().removeEventFilter(self.task_tabs)
+            if hasattr(self, 'task_tabs') and is_valid(self.task_tabs):
+                bar = self.task_tabs.tabBar()
+                if is_valid(bar):
+                    bar.removeEventFilter(self.task_tabs)
         except Exception:
             pass
 
@@ -1186,11 +1211,27 @@ def _cleanup_legacy_ui():
         pass
 
 
-def show_ui(restore=False):
+def show_ui(restore=False, if_missing=False):
     """Show or restore the dockable Tak Tools Qt UI."""
     global _ACTIVE_DOCK_INSTANCE
 
+    if if_missing and not restore:
+        if cmds.workspaceControl(WORKSPACE_CONTROL_NAME, exists=True) and is_valid(
+            _ACTIVE_DOCK_INSTANCE
+        ):
+            inst = _ACTIVE_DOCK_INSTANCE
+            QtCore.QTimer.singleShot(
+                0, lambda w=inst: w.apply_preferred_layout() if is_valid(w) else None
+            )
+            return inst
+
     if restore:
+        if _ACTIVE_DOCK_INSTANCE is not None:
+            try:
+                _ACTIVE_DOCK_INSTANCE.cleanup()
+            except Exception:
+                pass
+            _ACTIVE_DOCK_INSTANCE = None
         _ACTIVE_DOCK_INSTANCE = TakToolsDockWidget()
         restored_ctrl = omui.MQtUtil.getCurrentParent()
         if not restored_ctrl and cmds.workspaceControl(WORKSPACE_CONTROL_NAME, exists=True):
@@ -1201,8 +1242,11 @@ def show_ui(restore=False):
         if restored_ctrl and widget_ptr:
             omui.MQtUtil.addWidgetToMayaLayout(int(widget_ptr), int(restored_ctrl))
         _ACTIVE_DOCK_INSTANCE.embed_outliner()
-        QtCore.QTimer.singleShot(0, _ACTIVE_DOCK_INSTANCE._apply_splitter_sizes)
-        return _ACTIVE_DOCK_INSTANCE
+        inst = _ACTIVE_DOCK_INSTANCE
+        QtCore.QTimer.singleShot(
+            0, lambda w=inst: w._apply_splitter_sizes() if is_valid(w) else None
+        )
+        return inst
 
     _cleanup_legacy_ui()
 
@@ -1240,8 +1284,11 @@ def show_ui(restore=False):
         closeCallback='from takTools.shelf_dock import main_window; main_window.on_workspace_closed()',
     )
     _ACTIVE_DOCK_INSTANCE.embed_outliner()
-    QtCore.QTimer.singleShot(0, _ACTIVE_DOCK_INSTANCE.apply_preferred_layout)
-    return _ACTIVE_DOCK_INSTANCE
+    inst = _ACTIVE_DOCK_INSTANCE
+    QtCore.QTimer.singleShot(
+        0, lambda w=inst: w.apply_preferred_layout() if is_valid(w) else None
+    )
+    return inst
 
 
 def on_workspace_closed():

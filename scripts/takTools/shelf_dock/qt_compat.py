@@ -54,6 +54,11 @@ def get_cpp_pointer(obj):
     return int(shiboken.getCppPointer(obj)[0])
 
 
+def is_valid(obj):
+    """Return True if the underlying C++ Qt object is still alive."""
+    return obj is not None and bool(shiboken.isValid(obj))
+
+
 def get_maya_main_window():
     """Return Maya's main window wrapped as a QWidget."""
     ptr = omui.MQtUtil.mainWindow()

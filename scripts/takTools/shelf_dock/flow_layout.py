@@ -14,11 +14,6 @@ class FlowLayout(QtWidgets.QLayout):
         self._justify = bool(justify)
         self.setContentsMargins(margin, margin, margin, margin)
 
-    def __del__(self):
-        item = self.takeAt(0)
-        while item:
-            item = self.takeAt(0)
-
     def addItem(self, item):
         self._items.append(item)
 
@@ -151,6 +146,10 @@ class FlowLayout(QtWidgets.QLayout):
         parent = self.parent()
         if parent is None:
             return -1
-        if parent.isWidgetType():
-            return parent.style().pixelMetric(pm, None, parent)
-        return parent.spacing()
+        try:
+            if parent.isWidgetType():
+                style = parent.style()
+                return style.pixelMetric(pm, None, parent) if style is not None else -1
+            return parent.spacing()
+        except RuntimeError:
+            return -1

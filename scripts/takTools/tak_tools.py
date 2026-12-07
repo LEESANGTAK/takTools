@@ -38,10 +38,18 @@ def _reload_submodules():
         reload(mod)
 
 
-def UI(restore=False):
+def UI(restore=False, if_missing=False):
     """Launch or restore the Tak Tools dockable shelf launcher."""
+    if if_missing and not restore:
+        from maya import cmds
+
+        if cmds.workspaceControl(constants.WORKSPACE_CONTROL_NAME, exists=True) and qt_compat.is_valid(
+            main_window.get_active_instance()
+        ):
+            return main_window.show_ui(restore=False, if_missing=True)
+
     if not restore:
         if hasattr(main_window, 'cleanup_active_instance'):
             main_window.cleanup_active_instance()
         _reload_submodules()
-    return main_window.show_ui(restore=restore)
+    return main_window.show_ui(restore=restore, if_missing=if_missing)

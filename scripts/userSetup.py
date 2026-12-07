@@ -90,5 +90,5 @@ _open_command_ports()
 
 
 cmds.evalDeferred("import takTools.takToolsMenu as takToolsMenu;takToolsMenu.showMenu()", lowestPriority=True)
-cmds.evalDeferred("from takTools import tak_tools;tak_tools.UI()", lowestPriority=True)
+cmds.evalDeferred("from takTools import tak_tools;tak_tools.UI(if_missing=True)", lowestPriority=True)
 cmds.evalDeferred("from takTools.common import errorFix_look", lowestPriority=True)
