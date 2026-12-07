@@ -194,6 +194,15 @@
             "noDefaultPopup": true
         },
         {
+            "label": "XGen Fixer",
+            "annotation": "Diagnose and repair corrupted XGen (.xgen) files and degenerate scene guides.",
+            "image1": "cleanupScene.png",
+            "imageOverlayLabel": "XGFix",
+            "command": "import takTools.utils.xgen_fixer as xgen_fixer\nimport takTools.modeling.xgen_fixer_tool as xgen_fixer_tool\nimport importlib\nimportlib.reload(xgen_fixer)\nimportlib.reload(xgen_fixer_tool)\nxgen_fixer_tool.show_ui()",
+            "sourceType": "python",
+            "noDefaultPopup": true
+        },
+        {
             "label": "Cut Sew UV",
             "annotation": "3D Cut and Sew UV Tool",
             "image1": "CutSewUVTool.png",

@@ -44,6 +44,13 @@ def showMenu():
         sourceType="python"
     )
     cmds.menuItem(
+        label="XGen Fixer",
+        image="cleanupScene.png",
+        ann="Diagnose and repair corrupted XGen (.xgen) files and degenerate scene guides.",
+        command="import takTools.utils.xgen_fixer as xgen_fixer\nimport takTools.modeling.xgen_fixer_tool as xgen_fixer_tool\nimport importlib;importlib.reload(xgen_fixer);importlib.reload(xgen_fixer_tool)\nxgen_fixer_tool.show_ui()",
+        sourceType="python"
+    )
+    cmds.menuItem(
         label="spPaint3d",
         image="spPaint3d.bmp",
         command="spPaint3d;",

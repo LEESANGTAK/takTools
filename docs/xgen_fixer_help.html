@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>XGen Fixer 사용자 가이드 / User Guide</title>
+<style>
+  :root {
+    --bg: #1e1e1e;
+    --bg-panel: #262626;
+    --bg-card: #2e2e2e;
+    --bg-header: #383838;
+    --border: #474747;
+    --text: #e0e0e0;
+    --text-muted: #a6a6a6;
+    --accent: #5285a6;
+    --accent-bright: #58a6ff;
+    --warn-bg: rgba(210, 153, 34, 0.12);
+    --warn-border: #d29922;
+    --tip-bg: rgba(82, 133, 166, 0.16);
+    --tip-border: #58a6ff;
+    --err-bg: rgba(217, 83, 79, 0.14);
+    --err-border: #d9534f;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Malgun Gothic", "맑은 고딕", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 14.5px;
+    line-height: 1.68;
+  }
+  a { color: var(--accent-bright); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code, pre {
+    background: #171717;
+    border: 1px solid #3c3c3c;
+    border-radius: 4px;
+    font-family: Consolas, "Cascadia Mono", monospace;
+    color: #9cdcfe;
+  }
+  code { padding: 1px 6px; font-size: 0.9em; }
+  pre { padding: 12px 14px; overflow-x: auto; font-size: 0.88em; line-height: 1.5; }
+  .layout { display: flex; min-height: 100vh; }
+  .sidebar {
+    width: 280px;
+    flex-shrink: 0;
+    background: var(--bg-panel);
+    border-right: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    padding: 20px 16px;
+  }
+  .brand {
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 14px;
+  }
+  .brand h1 { margin: 0 0 6px 0; font-size: 18px; color: #ffffff; }
+  .brand p { margin: 0; font-size: 12.5px; color: var(--text-muted); }
+  .lang-switch {
+    display: flex;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .lang-btn {
+    flex: 1;
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--bg-card);
+    color: var(--text);
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 12.5px;
+  }
+  .lang-btn.active {
+    background: var(--accent);
+    border-color: var(--accent-bright);
+    color: #ffffff;
+  }
+  .toc-title {
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin: 14px 0 6px 0;
+  }
+  .toc a {
+    display: block;
+    padding: 5px 8px;
+    border-radius: 4px;
+    color: var(--text);
+    font-size: 13.5px;
+  }
+  .toc a:hover { background: var(--bg-card); text-decoration: none; }
+  .content {
+    flex: 1;
+    max-width: 980px;
+    padding: 28px 36px 64px 36px;
+  }
+  section {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 22px 26px;
+    margin-bottom: 22px;
+  }
+  h2 {
+    margin: 0 0 14px 0;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+    color: #ffffff;
+    font-size: 19px;
+  }
+  h3 { margin: 18px 0 8px 0; color: #cde4f7; font-size: 15.5px; }
+  .callout {
+    padding: 12px 14px;
+    border-radius: 6px;
+    margin: 12px 0;
+    border-left: 4px solid;
+  }
+  .callout.tip { background: var(--tip-bg); border-color: var(--tip-border); }
+  .callout.warn { background: var(--warn-bg); border-color: var(--warn-border); }
+  .callout.err { background: var(--err-bg); border-color: var(--err-border); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  th, td {
+    border: 1px solid var(--border);
+    padding: 8px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { background: var(--bg-header); color: #ffffff; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">
+      <h1>XGen Fixer</h1>
+      <p data-lang="ko">XGen 진단 · 복구 · 트러블슈팅 가이드</p>
+      <p data-lang="en" class="hidden">XGen Diagnostic &amp; Troubleshooting Guide</p>
+      <div class="lang-switch">
+        <button id="btn-ko" class="lang-btn active" onclick="setLang('ko')">한국어</button>
+        <button id="btn-en" class="lang-btn" onclick="setLang('en')">English</button>
+      </div>
+    </div>
+    <nav class="toc">
+      <div class="toc-title" data-lang="ko">목차</div>
+      <div class="toc-title hidden" data-lang="en">Contents</div>
+      <a href="#sec-overview" data-lang="ko">1. 개요 및 실행 방법</a>
+      <a href="#sec-overview" data-lang="en" class="hidden">1. Overview &amp; Launch</a>
+      <a href="#sec-file" data-lang="ko">2. 탭 1: .xgen 파일 진단 및 복구</a>
+      <a href="#sec-file" data-lang="en" class="hidden">2. Tab 1: .xgen File Fixer</a>
+      <a href="#sec-scene" data-lang="ko">3. 탭 2: 씬 트러블슈팅</a>
+      <a href="#sec-scene" data-lang="en" class="hidden">3. Tab 2: Scene Troubleshooter</a>
+      <a href="#sec-util" data-lang="ko">4. 탭 3: 유틸리티 (Rename/Scale/Expr)</a>
+      <a href="#sec-util" data-lang="en" class="hidden">4. Tab 3: Utilities</a>
+      <a href="#sec-structure" data-lang="ko">5. XGen 파일 구조 참고</a>
+      <a href="#sec-structure" data-lang="en" class="hidden">5. XGen File Structure Reference</a>
+      <a href="#sec-onedrive" data-lang="ko">6. OneDrive 내문서 복원 가이드</a>
+      <a href="#sec-onedrive" data-lang="en" class="hidden">6. OneDrive Documents Recovery</a>
+    </nav>
+  </aside>
+
+  <main class="content">
+    <!-- 1. Overview -->
+    <section id="sec-overview">
+      <h2 data-lang="ko">1. 개요 및 실행 방법</h2>
+      <h2 data-lang="en" class="hidden">1. Overview &amp; Launch</h2>
+
+      <div data-lang="ko">
+        <p><strong>XGen Fixer</strong>는 Maya XGen 씬을 열거나 작업할 때 자주 발생하는 <code>.xgen</code> 파일 손상, 경로 깨짐, 가이드 오류, 셰이더/뷰포트/선택 문제를 자동으로 진단하고 원클릭으로 복구하는 통합 도구입니다.</p>
+        <h3>실행 위치</h3>
+        <ul>
+          <li><strong>Maya 상단 메뉴 (Tak Tools)</strong>: <code>Tak Tools &gt; Modeling &gt; XGen Fixer</code></li>
+          <li><strong>Maya 상단 메뉴 (G Tools)</strong>: <code>G Tools &gt; Modeling &gt; XGen Fixer</code></li>
+          <li><strong>Custom Shelf</strong>: <code>Modeling</code> 탭 &gt; <code>Extra</code> 패널 &gt; <strong>XGFix</strong> (<code>XGen Manager</code> 옆)</li>
+          <li><strong>명령줄 (CLI, Maya 미실행 상태 가능)</strong>:
+            <pre>python -m takTools.utils.xgen_fixer diagnose "경로/J_hair.mb"
+python -m takTools.utils.xgen_fixer repair "경로/J_hair.mb"</pre>
+          </li>
+        </ul>
+      </div>
+
+      <div data-lang="en" class="hidden">
+        <p><strong>XGen Fixer</strong> is a diagnostic and repair utility that detects and fixes corrupted <code>.xgen</code> files, broken project paths, Maya scene guide errors, shader/viewport issues, and safe asset renaming.</p>
+        <h3>How to Launch</h3>
+        <ul>
+          <li><strong>Maya Top Menu (Tak Tools)</strong>: <code>Tak Tools &gt; Modeling &gt; XGen Fixer</code></li>
+          <li><strong>Maya Top Menu (G Tools)</strong>: <code>G Tools &gt; Modeling &gt; XGen Fixer</code></li>
+          <li><strong>Custom Shelf</strong>: <code>Modeling</code> tab &gt; <code>Extra</code> panel &gt; <strong>XGFix</strong> (next to <code>XGen Manager</code>)</li>
+          <li><strong>Command Line (CLI, standalone Python)</strong>:
+            <pre>python -m takTools.utils.xgen_fixer diagnose "path/to/J_hair.mb"
+python -m takTools.utils.xgen_fixer repair "path/to/J_hair.mb"</pre>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 2. Tab 1 -->
+    <section id="sec-file">
+      <h2 data-lang="ko">2. 탭 1: .xgen 파일 진단 및 복구</h2>
+      <h2 data-lang="en" class="hidden">2. Tab 1: .xgen File Fixer</h2>
+
+      <div data-lang="ko">
+        <p><code>.mb</code> / <code>.ma</code> / <code>.xgen</code> 파일이나 폴더를 입력창에 드래그 앤 드롭한 뒤 <strong>파일 &amp; 열린 씬 진단</strong>을 실행합니다. 모든 수정 전에는 <code>_xgen_fixer_backup/&lt;타임스탬프&gt;/</code> 폴더에 원본을 자동 백업합니다.</p>
+        <table>
+          <thead><tr><th>감지 항목</th><th>증상 / 에러</th><th>자동 복구 방식</th></tr></thead>
+          <tbody>
+            <tr><td><code>INVALID_GUIDE</code></td><td><code>-nan(ind)</code>, <code>inf</code>, <code>1.#QNAN</code> 좌표 또는 CV 줄 수 손상으로 <code>Failed to import collection</code> 발생</td><td>손상된 가이드 블록 제거(권장) 또는 비정상 수치만 <code>0.0</code> 치환</td></tr>
+            <tr><td><code>PATCHES / GUIDES_COUNT_MISMATCH</code></td><td><code>Patches</code>/<code>Guides</code> 헤더 숫자와 실제 가이드 개수가 달라 임포트 실패</td><td>실제 가이드 블록 수에 맞춰 헤더 숫자 재계산</td></tr>
+            <tr><td><code>INVALID_RENDERER_BLOCK</code> / <code>INVALID_ACTIVE_RENDERER</code></td><td><code>SculptRenderer</code> 등이 남아 XGen UI에서 <code>ValueError: 'Sculpt' is not in list</code> 발생</td><td>비표준 Renderer 블록 삭제 및 <code>Active</code> 설정을 <code>RendermanRenderer</code>로 교체</td></tr>
+            <tr><td><code>BACKSLASH_IN_PATH</code></td><td>파일 경로 또는 <code>map()</code> 안에 역슬래시(<code>\</code>)가 있어 파일을 못 읽음</td><td>경로 내 <code>\</code>를 <code>/</code>로 치환 (표현식 <code>\n</code> 이스케이프는 유지)</td></tr>
+            <tr><td><code>BROKEN_PATH</code></td><td>다른 PC의 <code>xgProjectPath</code> / <code>xgDataPath</code>가 남아 있음</td><td>로컬 프로젝트 및 <code>xgen/collections/</code> 경로 자동 감지 후 보정 (기본값: <code>${PROJECT}</code> 변수 / 둘 다 / 절대경로)</td></tr>
+            <tr><td><code>UTF8_BOM</code></td><td>UTF-8 BOM 헤더가 strict ASCII 파서를 방해</td><td>BOM 제거 및 LF 줄바꿈 정규화</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div data-lang="en" class="hidden">
+        <p>Drag &amp; drop a <code>.mb</code>, <code>.ma</code>, <code>.xgen</code> file, or folder and click <strong>Diagnose File &amp; Open Scene</strong>. A timestamped backup is created under <code>_xgen_fixer_backup/</code> before any edit.</p>
+        <table>
+          <thead><tr><th>Check Code</th><th>Symptom / Error</th><th>Automatic Repair</th></tr></thead>
+          <tbody>
+            <tr><td><code>INVALID_GUIDE</code></td><td><code>-nan(ind)</code> / <code>inf</code> / truncated CVs causing <code>Failed to import collection</code></td><td>Remove damaged guide block (recommended) or replace bad floats with <code>0.0</code></td></tr>
+            <tr><td><code>PATCHES / GUIDES_COUNT_MISMATCH</code></td><td>Declared header count does not match actual guide blocks</td><td>Recalculate <code>Patches</code> and <code>Guides</code> counts</td></tr>
+            <tr><td><code>INVALID_RENDERER_BLOCK</code> / <code>INVALID_ACTIVE_RENDERER</code></td><td><code>SculptRenderer</code> causes <code>ValueError: 'Sculpt' is not in list</code></td><td>Remove unsupported renderer block and set <code>Active RendermanRenderer</code></td></tr>
+            <tr><td><code>BACKSLASH_IN_PATH</code></td><td>Windows backslashes (<code>\</code>) in paths or <code>map()</code> break loading</td><td>Convert path <code>\</code> to <code>/</code> while preserving SeExpr <code>\n</code> escapes</td></tr>
+            <tr><td><code>BROKEN_PATH</code></td><td>Stale <code>xgProjectPath</code> / <code>xgDataPath</code> from another machine</td><td>Auto-detect local project and <code>xgen/collections/</code> path (Default: <code>${PROJECT}</code> / Both / Absolute)</td></tr>
+            <tr><td><code>UTF8_BOM</code></td><td>UTF-8 BOM breaks strict ASCII parsing</td><td>Strip BOM and normalize line endings to LF</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 3. Tab 2 -->
+    <section id="sec-scene">
+      <h2 data-lang="ko">3. 탭 2: 씬 트러블슈팅</h2>
+      <h2 data-lang="en" class="hidden">3. Tab 2: Scene Troubleshooter</h2>
+
+      <div data-lang="ko">
+        <ul>
+          <li><strong>연결 안 된 가이드 삭제 (<code>Candidate guides have not been associated!</code>)</strong>: <code>xgmMakeGuide</code> 노드가 연결되지 않은 고아 <code>xgmSplineGuide</code>를 탐지해 삭제합니다.</li>
+          <li><strong>가이드-Scalp 재연결 (<code>Guide has geometry but no vertices. Missing MakeGuide?</code>)</strong>: <code>xgmMakeGuide.outputMesh → xgmSplineGuide.inputMesh</code> 연결이 끊긴 가이드를 재연결합니다.</li>
+          <li><strong>퇴화 가이드 선택/삭제</strong>: 바운딩 박스가 0에 가깝거나 NaN/Zero-scale인 가이드를 선택·삭제합니다.</li>
+          <li><strong>가이드 튐(Popping) 수정</strong>: 애니메이션 시 가이드가 페이스 경계에서 튈 때 팝핑이 발생하는 가이드를 선택한 뒤 <code>ul</code>/<code>vl</code> 값을 <code>0.5</code>(페이스 중앙)로 리셋합니다.</li>
+          <li><strong>Scalp에 Lambert 할당 (<code>Runtime error while setting up paint tool</code>)</strong>: Paint Tool 에러를 일으키는 비-Lambert 셰이더 Scalp 메쉬에 <code>lambert1</code>을 할당합니다.</li>
+          <li><strong>Camera-based Selection 끄기</strong>: Preferences의 <code>Camera-based selection</code>이 켜져 가이드가 선택되지 않는 문제를 해제합니다.</li>
+          <li><strong>Use Default Material 끄기</strong>: 뷰포트의 <code>Use default material</code>이 켜져 프리미티브가 보이지 않는 문제를 해제합니다.</li>
+          <li><strong>Palette Parent 동기화</strong>: 씬의 <code>xgmPalette</code> 부모 Transform과 <code>.xgen</code>의 <code>parent</code> 속성이 다르면 동기화합니다.</li>
+        </ul>
+      </div>
+
+      <div data-lang="en" class="hidden">
+        <ul>
+          <li><strong>Delete Unassociated Guides (<code>Candidate guides have not been associated!</code>)</strong>: Finds and deletes <code>xgmSplineGuide</code> nodes missing an <code>xgmMakeGuide</code> connection.</li>
+          <li><strong>Re-attach Guides to Scalp (<code>Guide has geometry but no vertices</code>)</strong>: Reconnects <code>xgmMakeGuide.outputMesh → xgmSplineGuide.inputMesh</code>.</li>
+          <li><strong>Select / Delete Degenerate Guides</strong>: Selects or deletes guides with near-zero bounding box, NaN, or zero scale.</li>
+          <li><strong>Fix Guide Popping</strong>: Resets <code>ul</code> / <code>vl</code> attributes to <code>0.5</code> on selected guides.</li>
+          <li><strong>Assign Lambert to Scalp (<code>Runtime error while setting up paint tool</code>)</strong>: Assigns <code>lambert1</code> to scalp meshes using non-Lambert shaders.</li>
+          <li><strong>Disable Camera-Based Selection</strong>: Turns off <code>selectPref -useDepth</code> so guides can be selected.</li>
+          <li><strong>Disable Use Default Material</strong>: Turns off viewport <code>Use default material</code> so primitives render in viewport.</li>
+          <li><strong>Sync Palette Parent</strong>: Syncs <code>parent</code> in <code>.xgen</code> with the actual Maya <code>xgmPalette</code> parent transform.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 4. Tab 3 -->
+    <section id="sec-util">
+      <h2 data-lang="ko">4. 탭 3: 유틸리티 (Safe Rename / Scaling / Expressions)</h2>
+      <h2 data-lang="en" class="hidden">4. Tab 3: Utilities</h2>
+
+      <div data-lang="ko">
+        <h3>Safe Rename</h3>
+        <p>XGen은 씬·<code>.xgen</code>·<code>xgen/collections/</code> 폴더 이름이 모두 일치해야 합니다. 유틸리티 탭에서 <strong>Scalp 메쉬 / Collection / Description</strong> 이름 변경을 실행하면 <code>.xgen</code> 내부 참조와 <code>.ptx</code>/<code>.xuv</code> 파일 및 폴더 이름을 함께 변경합니다.</p>
+        <h3>XGen Scaling</h3>
+        <p>캐릭터/모델이 스케일링되었을 때 선택한 컬렉션의 모든 Description 가이드 스케일과 <code>SplinePrimitive.width</code>에 배율을 곱합니다.</p>
+        <div class="callout warn"><strong>주의</strong>: XGen에서 <strong>Stray(잔머리)</strong> 비율/표현식은 자동으로 스케일링되지 않습니다.</div>
+        <h3>Expression Presets</h3>
+        <p><code>Mask</code>, <code>Amount</code>, <code>Noise Frequency</code>, <code>Noise Magnitude</code> 4종의 SeExpr 프리셋을 즉시 확인하고 클립보드에 복사할 수 있습니다.</p>
+      </div>
+
+      <div data-lang="en" class="hidden">
+        <h3>Safe Rename</h3>
+        <p>Safely updates references inside <code>.xgen</code> along with matching <code>.ptx</code>/<code>.xuv</code> files and folders under <code>xgen/collections/</code> for Scalp Mesh, Collection, or Description renames.</p>
+        <h3>XGen Scaling</h3>
+        <p>Multiplies guide transform scales and <code>SplinePrimitive.width</code> by the given Scale Factor.</p>
+        <div class="callout warn"><strong>Note</strong>: <strong>Stray</strong> cannot be scaled automatically in XGen.</div>
+        <h3>Expression Presets</h3>
+        <p>Preview and copy <code>Mask</code>, <code>Amount</code>, <code>Noise Frequency</code>, and <code>Noise Magnitude</code> SeExpr snippets.</p>
+      </div>
+    </section>
+
+    <!-- 5. File Structure -->
+    <section id="sec-structure">
+      <h2 data-lang="ko">5. XGen 파일 구조 참고</h2>
+      <h2 data-lang="en" class="hidden">5. XGen File Structure Reference</h2>
+
+      <div data-lang="ko">
+        <ul>
+          <li>Maya 씬을 저장하면 같은 폴더에 <code>&lt;SceneName&gt;__&lt;CollectionName&gt;.xgen</code> 파일이 생성됩니다.</li>
+          <li>씬 파일 안의 <code>xgmPalette</code> 노드의 <code>xfn</code>(xgFileName) 속성이 이 <code>.xgen</code> 파일명을 가리킵니다.</li>
+          <li>실제 맵(<code>.ptx</code>), 포인트(<code>.xuv</code>), 연결 정보(<code>.xgc</code>)는 프로젝트의 <code>xgen/collections/&lt;CollectionName&gt;/</code> 아래에 저장됩니다.</li>
+          <li><code>xgDataPath</code>가 <code>${PROJECT}xgen/collections/...</code> 형태라면 씬을 열기 전에 올바른 폴더로 <strong>Set Project</strong>를 지정해야 합니다.</li>
+        </ul>
+      </div>
+
+      <div data-lang="en" class="hidden">
+        <ul>
+          <li>Saving a Maya scene writes <code>&lt;SceneName&gt;__&lt;CollectionName&gt;.xgen</code> alongside the scene file.</li>
+          <li>The <code>xgmPalette.xfn</code> attribute points to this <code>.xgen</code> filename.</li>
+          <li><code>.ptx</code> maps, <code>.xuv</code> points, and <code>.xgc</code> files live under <code>xgen/collections/&lt;CollectionName&gt;/</code>.</li>
+          <li>When <code>xgDataPath</code> uses <code>${PROJECT}</code>, set the Maya Project before opening the scene (or use Absolute / Both mode in XGen Fixer).</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 6. OneDrive -->
+    <section id="sec-onedrive">
+      <h2 data-lang="ko">6. OneDrive 내문서 동기화 해제 및 기본 경로 복원</h2>
+      <h2 data-lang="en" class="hidden">6. OneDrive Documents Recovery</h2>
+
+      <div data-lang="ko">
+        <div class="callout err">
+          Maya의 기본 <code>Documents/maya/projects/default</code> 또는 <code>MAYA_APP_DIR</code>이 <strong>OneDrive</strong> 아래에 잡혀 있으면 XGen 파일 동기화 충돌·잠금·경로 오류가 자주 발생합니다.
+        </div>
+        <ol>
+          <li>작업 표시줄 우측 하단 <strong>OneDrive 아이콘 우클릭 → 설정</strong></li>
+          <li><strong>동기화 및 백업 → 백업 관리</strong>에서 <strong>문서(Documents)</strong> 백업 중지</li>
+          <li>파일 탐색기(<code>Win + E</code>)에서 <strong>문서 폴더 우클릭 → 속성 → 위치(Location)</strong> 탭 선택</li>
+          <li>경로가 <code>C:\Users\&lt;사용자&gt;\OneDrive\Documents</code>라면 <strong>[기본값 복원(Restore Default)]</strong> 클릭하여 <code>C:\Users\&lt;사용자&gt;\Documents</code>로 되돌린 뒤 <strong>[적용] → [확인]</strong></li>
+        </ol>
+      </div>
+
+      <div data-lang="en" class="hidden">
+        <div class="callout err">
+          If Windows <code>Documents</code> (and Maya's default project / <code>MAYA_APP_DIR</code>) is redirected under <strong>OneDrive</strong>, file locking and sync conflicts frequently break XGen workflows.
+        </div>
+        <ol>
+          <li>Right-click the <strong>OneDrive</strong> tray icon → <strong>Settings → Sync and backup → Manage backup</strong> and stop backing up <strong>Documents</strong>.</li>
+          <li>Open File Explorer (<code>Win + E</code>), right-click <strong>Documents → Properties → Location</strong>.</li>
+          <li>If the path points to <code>OneDrive\Documents</code>, click <strong>Restore Default</strong> (to <code>C:\Users\&lt;user&gt;\Documents</code>) and confirm <strong>Apply / OK</strong>.</li>
+        </ol>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+function setLang(lang) {
+  var isEn = (lang === 'en');
+  document.getElementById('btn-ko').classList.toggle('active', !isEn);
+  document.getElementById('btn-en').classList.toggle('active', isEn);
+  var nodes = document.querySelectorAll('[data-lang]');
+  for (var i = 0; i < nodes.length; i++) {
+    var el = nodes[i];
+    el.classList.toggle('hidden', el.getAttribute('data-lang') !== lang);
+  }
+  try { localStorage.setItem('takXGenFixerHelpLang', lang); } catch (e) {}
+}
+
+(function initLang() {
+  var params = new URLSearchParams(window.location.search);
+  var lang = params.get('lang') || (window.location.hash === '#en' ? 'en' : null);
+  if (!lang) {
+    try { lang = localStorage.getItem('takXGenFixerHelpLang'); } catch (e) {}
+  }
+  if (lang === 'en' || lang === 'ko') {
+    setLang(lang);
+  }
+})();
+</script>
+</body>
+</html>
