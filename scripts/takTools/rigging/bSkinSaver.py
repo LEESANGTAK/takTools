@@ -335,7 +335,7 @@ def updateSwFileWithMapping(inputFile, jointMapping=None, geoMapping=None, backu
 
 remapDialogWin = None
 
-def showSkinRemapDialog(swFilePath, namespace='', geoCheck=False, parent=getMayaWindow(), initialTab=0):
+def showSkinRemapDialog(swFilePath, namespace='', geoCheck=False, parent=getMayaWindow(), initialTab=0, showAllGeos=False):
     global remapDialogWin
     if remapDialogWin is not None:
         try:
@@ -348,7 +348,8 @@ def showSkinRemapDialog(swFilePath, namespace='', geoCheck=False, parent=getMaya
         namespace=namespace,
         geoCheck=geoCheck,
         parent=parent,
-        initialTab=initialTab
+        initialTab=initialTab,
+        showAllGeos=showAllGeos
     )
     remapDialogWin.show()
     remapDialogWin.raise_()
@@ -356,12 +357,70 @@ def showSkinRemapDialog(swFilePath, namespace='', geoCheck=False, parent=getMaya
     return remapDialogWin
 
 
+class _TableCheckBox(QCheckBox):
+    """High-contrast centered checkbox widget for dark-themed table cells."""
+
+    def __init__(self, checked=True, parent=None):
+        super(_TableCheckBox, self).__init__(parent)
+        self.setChecked(checked)
+        self._hovered = False
+        self.setCursor(Qt.PointingHandCursor)
+
+    def hitButton(self, pos):
+        return self.rect().contains(pos)
+
+    def enterEvent(self, event):
+        self._hovered = True
+        self.update()
+        super(_TableCheckBox, self).enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._hovered = False
+        self.update()
+        super(_TableCheckBox, self).leaveEvent(event)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+
+        boxSize = 15
+        x = (self.width() - boxSize) / 2.0
+        y = (self.height() - boxSize) / 2.0
+        rect = QRectF(x, y, boxSize, boxSize)
+
+        if self.isChecked():
+            bgColor = QColor("#4d9cf6") if self._hovered else QColor("#3884d8")
+            borderColor = QColor("#8cc4ff") if self._hovered else QColor("#6bb0f5")
+        else:
+            bgColor = QColor("#323232") if self._hovered else QColor("#242424")
+            borderColor = QColor("#d0d0d0") if self._hovered else QColor("#a0a0a0")
+
+        painter.setPen(QPen(borderColor, 1.5))
+        painter.setBrush(bgColor)
+        painter.drawRoundedRect(rect, 3.0, 3.0)
+
+        if self.isChecked():
+            checkPen = QPen(QColor("#ffffff"), 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+            painter.setPen(checkPen)
+            p1 = QPointF(x + 3.2, y + 7.6)
+            p2 = QPointF(x + 6.3, y + 10.8)
+            p3 = QPointF(x + 11.8, y + 4.4)
+            painter.drawLine(p1, p2)
+            painter.drawLine(p2, p3)
+
+
 class SkinRemapDialog(QDialog):
-    def __init__(self, swFilePath, namespace='', geoCheck=False, parent=getMayaWindow(), initialTab=0):
+    GEO_COL_LOAD = 0
+    GEO_COL_STATUS = 1
+    GEO_COL_SW = 2
+    GEO_COL_TARGET = 3
+
+    def __init__(self, swFilePath, namespace='', geoCheck=False, parent=getMayaWindow(), initialTab=0, showAllGeos=False):
         super(SkinRemapDialog, self).__init__(parent)
         self.swFilePath = swFilePath
         self.namespace = namespace
         self.geoCheck = geoCheck
+        self.showAllGeos = showAllGeos
 
         self.setWindowFlags(self.windowFlags() | Qt.Window)
         self.setAttribute(Qt.WA_DeleteOnClose, False)
@@ -434,7 +493,7 @@ class SkinRemapDialog(QDialog):
 
         mainLayout.addLayout(bottomLayout)
 
-    def _configureRemapTable(self, table, headers):
+    def _configureRemapTable(self, table, headers, colWidths=None):
         """Configure a remapper table with interactively resizable columns."""
         table.setHorizontalHeaderLabels(headers)
         header = table.horizontalHeader()
@@ -445,7 +504,7 @@ class SkinRemapDialog(QDialog):
         header.setStretchLastSection(False)
         header.setMinimumSectionSize(40)
 
-        for col, width in enumerate((80, 320, 320)):
+        for col, width in enumerate(colWidths or (80, 320, 320)):
             table.setColumnWidth(col, width)
 
         table.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
@@ -460,7 +519,7 @@ class SkinRemapDialog(QDialog):
 
         toolsLayout = QHBoxLayout()
         self.geoShowMissingCheck = QCheckBox("Show Missing / Mapped Only")
-        self.geoShowMissingCheck.setChecked(True)
+        self.geoShowMissingCheck.setChecked(not self.showAllGeos)
         self.geoShowMissingCheck.toggled.connect(self.applyGeoFilter)
         toolsLayout.addWidget(self.geoShowMissingCheck)
 
@@ -476,14 +535,29 @@ class SkinRemapDialog(QDialog):
         toolsLayout.addWidget(self.geoAutoMatchAllButton)
         layout.addLayout(toolsLayout)
 
-        self.geoTable = QTableWidget(0, 3)
+        self.geoTable = QTableWidget(0, 4)
         self._configureRemapTable(
             self.geoTable,
-            ["Status", "SW File Geometry", "Scene Target Geometry"]
+            ["Load", "Status", "SW File Geometry", "Scene Target Geometry"],
+            colWidths=(45, 80, 300, 300)
         )
+        self.geoTable.cellDoubleClicked.connect(self.onGeoCellDoubleClicked)
         layout.addWidget(self.geoTable)
 
         selLayout = QHBoxLayout()
+        self.geoCheckAllButton = QPushButton("Check All")
+        self.geoCheckAllButton.clicked.connect(lambda: self.setAllVisibleGeosChecked(True))
+        selLayout.addWidget(self.geoCheckAllButton)
+
+        self.geoUncheckAllButton = QPushButton("Uncheck All")
+        self.geoUncheckAllButton.clicked.connect(lambda: self.setAllVisibleGeosChecked(False))
+        selLayout.addWidget(self.geoUncheckAllButton)
+
+        self.geoCheckFromMayaButton = QPushButton("Check from Maya Selection")
+        self.geoCheckFromMayaButton.setToolTip("Check only geometries currently selected in Maya viewport/outliner")
+        self.geoCheckFromMayaButton.clicked.connect(self.checkGeosFromMayaSelection)
+        selLayout.addWidget(self.geoCheckFromMayaButton)
+
         self.geoAssignButton = QPushButton("Assign Selected from Maya")
         self.geoAssignButton.setToolTip("Assign selected mesh/curve from Maya viewport/outliner to table row(s)")
         self.geoAssignButton.clicked.connect(self.assignSelectedGeosFromMaya)
@@ -493,73 +567,145 @@ class SkinRemapDialog(QDialog):
         layout.addLayout(selLayout)
 
     def populateGeoTable(self):
-        self.geoTable.setRowCount(len(self.objects))
-        sceneGeoSet = set(self.sceneGeos)
+        self.geoTable.blockSignals(True)
+        try:
+            self.geoTable.setRowCount(len(self.objects))
+            sceneGeoSet = set(self.sceneGeos)
 
-        for row, fg in enumerate(self.objects):
-            target = (self.namespace + fg) if self.namespace and not fg.startswith(self.namespace) else fg
-            inScene = (target in sceneGeoSet or fg in sceneGeoSet or cmds.objExists(target))
+            for row, fg in enumerate(self.objects):
+                target = (self.namespace + fg) if self.namespace and not fg.startswith(self.namespace) else fg
+                inScene = (target in sceneGeoSet or fg in sceneGeoSet or cmds.objExists(target))
 
-            statusItem = QTableWidgetItem()
-            statusItem.setTextAlignment(Qt.AlignCenter)
-            statusItem.setFlags(statusItem.flags() & ~Qt.ItemIsEditable)
+                cb = _TableCheckBox(checked=True)
+                cb.toggled.connect(lambda _checked: self.updateSummary())
 
-            fgItem = QTableWidgetItem(fg)
-            fgItem.setFlags(fgItem.flags() & ~Qt.ItemIsEditable)
-            fgItem.setToolTip(fg)
+                statusItem = QTableWidgetItem()
+                statusItem.setTextAlignment(Qt.AlignCenter)
+                statusItem.setFlags(statusItem.flags() & ~Qt.ItemIsEditable)
 
-            combo = QComboBox()
-            combo.setEditable(True)
-            combo.setInsertPolicy(QComboBox.NoInsert)
-            combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-            combo.setMinimumWidth(0)
-            combo.addItem("")
-            combo.addItems(self.sceneGeos)
+                fgItem = QTableWidgetItem(fg)
+                fgItem.setFlags(fgItem.flags() & ~Qt.ItemIsEditable)
+                fgItem.setToolTip(fg)
 
-            completer = QCompleter(self.sceneGeos, combo)
-            completer.setCaseSensitivity(Qt.CaseInsensitive)
-            if hasattr(completer, 'setFilterMode') and hasattr(Qt, 'MatchContains'):
-                completer.setFilterMode(Qt.MatchContains)
-            combo.setCompleter(completer)
+                combo = QComboBox()
+                combo.setEditable(True)
+                combo.setInsertPolicy(QComboBox.NoInsert)
+                combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+                combo.setMinimumWidth(0)
+                combo.addItem("")
+                combo.addItems(self.sceneGeos)
 
-            suggested = autoMatchGeometry(fg, self.sceneGeos)
+                completer = QCompleter(self.sceneGeos, combo)
+                completer.setCaseSensitivity(Qt.CaseInsensitive)
+                if hasattr(completer, 'setFilterMode') and hasattr(Qt, 'MatchContains'):
+                    completer.setFilterMode(Qt.MatchContains)
+                combo.setCompleter(completer)
 
-            if inScene:
-                matchedName = target if target in sceneGeoSet else fg
-                combo.setCurrentText(matchedName)
-                statusItem.setText("Found")
-                statusItem.setForeground(QColor("#5cb85c"))
-            else:
-                if suggested:
-                    combo.setCurrentText(suggested)
-                    statusItem.setText("Suggested")
-                    statusItem.setForeground(QColor("#f0ad4e"))
+                suggested = autoMatchGeometry(fg, self.sceneGeos)
+
+                if inScene:
+                    matchedName = target if target in sceneGeoSet else fg
+                    combo.setCurrentText(matchedName)
+                    statusItem.setText("Found")
+                    statusItem.setForeground(QColor("#5cb85c"))
                 else:
-                    combo.setCurrentText("")
-                    statusItem.setText("Missing")
-                    statusItem.setForeground(QColor("#d9534f"))
+                    if suggested:
+                        combo.setCurrentText(suggested)
+                        statusItem.setText("Suggested")
+                        statusItem.setForeground(QColor("#f0ad4e"))
+                    else:
+                        combo.setCurrentText("")
+                        statusItem.setText("Missing")
+                        statusItem.setForeground(QColor("#d9534f"))
 
-            self.geoTable.setItem(row, 0, statusItem)
-            self.geoTable.setItem(row, 1, fgItem)
-            self.geoTable.setCellWidget(row, 2, combo)
+                self.geoTable.setCellWidget(row, self.GEO_COL_LOAD, cb)
+                self.geoTable.setItem(row, self.GEO_COL_STATUS, statusItem)
+                self.geoTable.setItem(row, self.GEO_COL_SW, fgItem)
+                self.geoTable.setCellWidget(row, self.GEO_COL_TARGET, combo)
 
-            def makeGeoComboCallback(r):
-                return lambda text: self.onGeoComboChanged(r, text)
+                def makeGeoComboCallback(r):
+                    return lambda text: self.onGeoComboChanged(r, text)
 
-            if hasattr(combo, 'currentTextChanged'):
-                combo.currentTextChanged.connect(makeGeoComboCallback(row))
+                if hasattr(combo, 'currentTextChanged'):
+                    combo.currentTextChanged.connect(makeGeoComboCallback(row))
+                else:
+                    combo.editTextChanged.connect(makeGeoComboCallback(row))
+        finally:
+            self.geoTable.blockSignals(False)
+
+    def _getGeoCheckBox(self, row):
+        return self.geoTable.cellWidget(row, self.GEO_COL_LOAD)
+
+    def getCheckedGeos(self):
+        checked = []
+        for r in range(self.geoTable.rowCount()):
+            cb = self._getGeoCheckBox(r)
+            fgItem = self.geoTable.item(r, self.GEO_COL_SW)
+            if cb and fgItem and cb.isChecked():
+                checked.append(fgItem.text())
+        return checked
+
+    def setAllVisibleGeosChecked(self, checked):
+        for r in range(self.geoTable.rowCount()):
+            if self.geoTable.isRowHidden(r):
+                continue
+            cb = self._getGeoCheckBox(r)
+            if cb:
+                cb.blockSignals(True)
+                cb.setChecked(checked)
+                cb.blockSignals(False)
+        self.updateSummary()
+
+    def checkGeosFromMayaSelection(self):
+        sels = cmds.ls(sl=True) or []
+        if not sels:
+            cmds.warning("Please select geometry in Maya.")
+            return
+
+        selectedNames = set()
+        for s in sels:
+            if cmds.nodeType(s) in ['mesh', 'nurbsCurve', 'nurbsSurface']:
+                parents = cmds.listRelatives(s, p=True) or []
+                for p in parents:
+                    short = p.split('|')[-1]
+                    selectedNames.add(short)
+                    selectedNames.add(short.split(':')[-1])
             else:
-                combo.editTextChanged.connect(makeGeoComboCallback(row))
+                short = s.split('|')[-1]
+                selectedNames.add(short)
+                selectedNames.add(short.split(':')[-1])
 
-        self.geoTable.cellDoubleClicked.connect(self.onGeoCellDoubleClicked)
+        matchedRows = set()
+        for r in range(self.geoTable.rowCount()):
+            fgItem = self.geoTable.item(r, self.GEO_COL_SW)
+            combo = self.geoTable.cellWidget(r, self.GEO_COL_TARGET)
+            fg = fgItem.text() if fgItem else ""
+            tg = combo.currentText().strip() if combo else ""
+            if (fg and (fg in selectedNames or fg.split(':')[-1] in selectedNames)) or (
+                tg and (tg in selectedNames or tg.split(':')[-1] in selectedNames)
+            ):
+                matchedRows.add(r)
+
+        if not matchedRows:
+            cmds.warning("No table geometries match the current Maya selection.")
+            return
+
+        for r in range(self.geoTable.rowCount()):
+            cb = self._getGeoCheckBox(r)
+            if cb:
+                cb.blockSignals(True)
+                cb.setChecked(r in matchedRows)
+                cb.blockSignals(False)
+        self.updateSummary()
+        cmds.inViewMessage(amg="<b>bSkinSaver:</b> Checked {} geometry(s) from Maya selection.".format(len(matchedRows)), pos='topCenter', fade=True)
 
     def onGeoComboChanged(self, row, text):
         text = text.strip()
-        fgItem = self.geoTable.item(row, 1)
+        fgItem = self.geoTable.item(row, self.GEO_COL_SW)
         if not fgItem:
             return
         fg = fgItem.text()
-        statusItem = self.geoTable.item(row, 0)
+        statusItem = self.geoTable.item(row, self.GEO_COL_STATUS)
         sceneGeoSet = set(self.sceneGeos)
 
         target = (self.namespace + text) if self.namespace and not text.startswith(self.namespace) else text
@@ -578,8 +724,8 @@ class SkinRemapDialog(QDialog):
         self.updateSummary()
 
     def onGeoCellDoubleClicked(self, row, col):
-        if col in [1, 2]:
-            combo = self.geoTable.cellWidget(row, 2)
+        if col in [self.GEO_COL_SW, self.GEO_COL_TARGET]:
+            combo = self.geoTable.cellWidget(row, self.GEO_COL_TARGET)
             if combo:
                 tg = combo.currentText().strip()
                 target = (self.namespace + tg) if self.namespace and not tg.startswith(self.namespace) else tg
@@ -593,9 +739,9 @@ class SkinRemapDialog(QDialog):
         filterText = self.geoFilterEdit.text().strip().lower()
 
         for r in range(self.geoTable.rowCount()):
-            stItem = self.geoTable.item(r, 0)
-            fgItem = self.geoTable.item(r, 1)
-            combo = self.geoTable.cellWidget(r, 2)
+            stItem = self.geoTable.item(r, self.GEO_COL_STATUS)
+            fgItem = self.geoTable.item(r, self.GEO_COL_SW)
+            combo = self.geoTable.cellWidget(r, self.GEO_COL_TARGET)
             if not stItem or not fgItem or not combo:
                 continue
 
@@ -621,7 +767,7 @@ class SkinRemapDialog(QDialog):
         else:
             targetRows = []
             for r in range(self.geoTable.rowCount()):
-                fgItem = self.geoTable.item(r, 1)
+                fgItem = self.geoTable.item(r, self.GEO_COL_SW)
                 if not fgItem:
                     continue
                 fg = fgItem.text()
@@ -634,8 +780,8 @@ class SkinRemapDialog(QDialog):
         clearedCount = 0
 
         for r in targetRows:
-            fgItem = self.geoTable.item(r, 1)
-            combo = self.geoTable.cellWidget(r, 2)
+            fgItem = self.geoTable.item(r, self.GEO_COL_SW)
+            combo = self.geoTable.cellWidget(r, self.GEO_COL_TARGET)
             if not fgItem or not combo:
                 continue
 
@@ -685,21 +831,21 @@ class SkinRemapDialog(QDialog):
 
         if len(selectedTransforms) == 1:
             for row in selectedRows:
-                combo = self.geoTable.cellWidget(row, 2)
+                combo = self.geoTable.cellWidget(row, self.GEO_COL_TARGET)
                 if combo:
                     combo.setCurrentText(selectedTransforms[0])
         else:
             for i, row in enumerate(selectedRows):
                 if i < len(selectedTransforms):
-                    combo = self.geoTable.cellWidget(row, 2)
+                    combo = self.geoTable.cellWidget(row, self.GEO_COL_TARGET)
                     if combo:
                         combo.setCurrentText(selectedTransforms[i])
 
     def getGeoMappingDict(self):
         mapping = {}
         for r in range(self.geoTable.rowCount()):
-            fgItem = self.geoTable.item(r, 1)
-            combo = self.geoTable.cellWidget(r, 2)
+            fgItem = self.geoTable.item(r, self.GEO_COL_SW)
+            combo = self.geoTable.cellWidget(r, self.GEO_COL_TARGET)
             if fgItem and combo:
                 fg = fgItem.text()
                 tg = combo.currentText().strip()
@@ -994,15 +1140,24 @@ class SkinRemapDialog(QDialog):
     # ------------------ Overall Summary & Action Buttons ------------------
     def updateSummary(self):
         geoTotal = self.geoTable.rowCount()
-        geoMissing = sum(1 for r in range(geoTotal) if self.geoTable.item(r, 0) and self.geoTable.item(r, 0).text() == "Missing")
+        geoChecked = 0
+        geoMissing = 0
+        for r in range(geoTotal):
+            cb = self._getGeoCheckBox(r)
+            if not cb or not cb.isChecked():
+                continue
+            geoChecked += 1
+            stItem = self.geoTable.item(r, self.GEO_COL_STATUS)
+            if stItem and stItem.text() == "Missing":
+                geoMissing += 1
 
         jointTotal = self.jointTable.rowCount()
         jointMissing = sum(1 for r in range(jointTotal) if self.jointTable.item(r, 0) and self.jointTable.item(r, 0).text() == "Missing")
 
         self.summaryLabel.setText(
-            "<b>Geometries:</b> {} total (<span style='color:{};'>{} missing</span>) &nbsp;|&nbsp; "
+            "<b>Geometries:</b> {}/{} selected (<span style='color:{};'>{} missing</span>) &nbsp;|&nbsp; "
             "<b>Joints:</b> {} total (<span style='color:{};'>{} missing</span>)".format(
-                geoTotal, "#d9534f" if geoMissing else "#5cb85c", geoMissing,
+                geoChecked, geoTotal, "#d9534f" if geoMissing else "#5cb85c", geoMissing,
                 jointTotal, "#d9534f" if jointMissing else "#5cb85c", jointMissing
             )
         )
@@ -1045,6 +1200,16 @@ class SkinRemapDialog(QDialog):
             self.applyJointFilter()
 
     def loadWeightsWithMapping(self):
+        checkedGeos = self.getCheckedGeos()
+        if not checkedGeos:
+            QMessageBox.warning(self, "No Geometries Selected", "Please check at least one geometry to load.")
+            return
+
+        checkedGeoSet = set(checkedGeos)
+        requiredJoints = set()
+        for fg in checkedGeos:
+            requiredJoints.update(self.objectJoints.get(fg, []))
+
         geoMap = self.getGeoMappingDict()
         jointMap = self.getJointMappingDict()
         sceneGeoSet = set(self.sceneGeos)
@@ -1052,11 +1217,13 @@ class SkinRemapDialog(QDialog):
 
         unmappedGeos = []
         for r in range(self.geoTable.rowCount()):
-            fgItem = self.geoTable.item(r, 1)
-            combo = self.geoTable.cellWidget(r, 2)
+            fgItem = self.geoTable.item(r, self.GEO_COL_SW)
+            combo = self.geoTable.cellWidget(r, self.GEO_COL_TARGET)
             if not fgItem or not combo:
                 continue
             fg = fgItem.text()
+            if fg not in checkedGeoSet:
+                continue
             tg = combo.currentText().strip()
             target = (self.namespace + tg) if self.namespace and not tg.startswith(self.namespace) else tg
             inScene = (target in sceneGeoSet or tg in sceneGeoSet or (tg and cmds.objExists(target)))
@@ -1070,6 +1237,8 @@ class SkinRemapDialog(QDialog):
             if not fjItem or not combo:
                 continue
             fj = fjItem.text()
+            if fj not in requiredJoints:
+                continue
             tj = combo.currentText().strip()
             target = (self.namespace + tj) if self.namespace and not tj.startswith(self.namespace) else tj
             inScene = (target in sceneJointSet or tj in sceneJointSet or (tj and cmds.objExists(target)))
@@ -1101,7 +1270,8 @@ class SkinRemapDialog(QDialog):
                 geometry=False,
                 jointMapping=jointMap,
                 geoMapping=geoMap,
-                loadBlendShapes=self.geoCheck
+                loadBlendShapes=self.geoCheck,
+                targetGeos=checkedGeos
             )
             cmds.inViewMessage(amg="<b>bSkinSaver:</b> Skin weights successfully loaded with mapping!", pos='topCenter', fade=True)
             self.accept()
@@ -1129,6 +1299,8 @@ class bSkinSaverUI(QDialog):
         self.selectObjectsFileButton = QPushButton("Set File", parent=self)
         self.saveObjectsButton = QPushButton("Save Weights from selected Objects", parent=self)
         self.loadObjectsButton = QPushButton("Load", parent=self)
+        self.openRemapperButton = QPushButton("Open Remapper", parent=self)
+        self.openRemapperButton.setToolTip("Open Remapper UI to select specific geometries or remap geometry/joint names.")
 
         objectsLayout = QVBoxLayout(objectsTab)
         objectsLayout.setAlignment(Qt.AlignTop)
@@ -1145,6 +1317,7 @@ class bSkinSaverUI(QDialog):
         objectsButtonLayout.setSpacing(0)
         objectsButtonLayout.addWidget(self.saveObjectsButton)
         objectsButtonLayout.addWidget(self.loadObjectsButton)
+        objectsButtonLayout.addWidget(self.openRemapperButton)
 
         objectsLayout.addLayout(objectsButtonLayout)
 
@@ -1195,6 +1368,7 @@ class bSkinSaverUI(QDialog):
 
         self.connect(self.saveObjectsButton, SIGNAL("clicked()"), self.saveObjects)
         self.connect(self.loadObjectsButton, SIGNAL("clicked()"), self.loadObjects)
+        self.connect(self.openRemapperButton, SIGNAL("clicked()"), self.openRemapUIShowAll)
 
         self.connect(self.saveVerticesButton, SIGNAL("clicked()"), self.saveVertices)
         self.connect(self.loadVerticesButton, SIGNAL("clicked()"), self.loadVertices)
@@ -1278,14 +1452,19 @@ class bSkinSaverUI(QDialog):
             return
 
         initialTab = kwargs.get('initialTab', 0)
+        showAllGeos = kwargs.get('showAllGeos', False)
         namespace = self._namespaceCBox.currentText()
         showSkinRemapDialog(
             swFilePath=filePath,
             namespace=namespace,
             geoCheck=self.geoCheckBox.isChecked(),
             parent=getMayaWindow(),
-            initialTab=initialTab
+            initialTab=initialTab,
+            showAllGeos=showAllGeos
         )
+
+    def openRemapUIShowAll(self):
+        self.openRemapUI(initialTab=0, showAllGeos=True)
 
     def saveObjects(self):
         bSaveSkinValues(str(self.objectsFileLine.text()), self.geoCheckBox.isChecked())
@@ -1869,7 +2048,7 @@ def bSaveBlendShapes(inputFile, selGeos, envelopeOverrides=None):
     return manifestEntries
 
 
-def bLoadBlendShapes(inputFile, namespace='', geoMapping=None):
+def bLoadBlendShapes(inputFile, namespace='', geoMapping=None, targetGeos=None):
     """Import blendShape nodes from <base>_blendShapes/manifest.json onto scene geometries."""
     bsDir = getBlendShapeDir(inputFile)
     manifestPath = os.path.join(bsDir, 'manifest.json')
@@ -1882,6 +2061,8 @@ def bLoadBlendShapes(inputFile, namespace='', geoMapping=None):
     entries = data.get('blendShapes', [])
     if not entries:
         return []
+
+    targetGeoSet = set(targetGeos) if targetGeos is not None else None
 
     # Preserve original evaluation order:
     # - pre-deformation (0) uses frontOfChain=True which prepends, so apply in reverse order.
@@ -1900,6 +2081,9 @@ def bLoadBlendShapes(inputFile, namespace='', geoMapping=None):
             continue
 
         rawGeos = entry.get('geometries', [])
+        if targetGeoSet is not None and not any(g in targetGeoSet for g in rawGeos):
+            continue
+
         srcGeos = entry.get('sourceGeometries', rawGeos)
         srcShapes = entry.get('sourceShapes', [])
 
@@ -1907,6 +2091,9 @@ def bLoadBlendShapes(inputFile, namespace='', geoMapping=None):
         resolvedPairs = []
         seenGeos = set()
         for idx, rawGeo in enumerate(rawGeos):
+            if targetGeoSet is not None and rawGeo not in targetGeoSet:
+                continue
+
             if geoMapping and rawGeo in geoMapping and geoMapping[rawGeo]:
                 mappedGeo = geoMapping[rawGeo]
             else:
@@ -2267,16 +2454,19 @@ def bSkinObject(objectName, fileJoints, weights):
     cmds.setAttr('{}.visibility'.format(shape), shapeVisState)
 
 
-def bLoadSkinValues(loadOnSelection, inputFile, namespace='', geometry=False, jointMapping=None, geoMapping=None, loadBlendShapes=None):
+def bLoadSkinValues(loadOnSelection, inputFile, namespace='', geometry=False, jointMapping=None, geoMapping=None, loadBlendShapes=None, targetGeos=None):
 
     timeBefore = time.time()
 
     if loadBlendShapes is None:
         loadBlendShapes = bool(geometry)
 
+    targetGeoSet = set(targetGeos) if targetGeos is not None else None
+
     joints = []
     weights = []
     PolygonObject = ""
+    currentRawGeo = ""
 
     if geometry:
         abcFilePath = getAbcFilePath(inputFile)
@@ -2325,8 +2515,10 @@ def bLoadSkinValues(loadOnSelection, inputFile, namespace='', geometry=False, jo
                     if len(line) > 0:
                         weights.append(line)
                     else:
-                        bSkinObject(PolygonObject, joints, weights)
+                        if targetGeoSet is None or currentRawGeo in targetGeoSet:
+                            bSkinObject(PolygonObject, joints, weights)
                         PolygonObject = ""
+                        currentRawGeo = ""
                         joints = []
                         weights = []
                         FilePosition = 0
@@ -2339,6 +2531,7 @@ def bLoadSkinValues(loadOnSelection, inputFile, namespace='', geometry=False, jo
         else: #FilePosition is 0
             if not loadOnSelection:
                 rawGeo = line
+                currentRawGeo = rawGeo
                 if geoMapping and rawGeo in geoMapping and geoMapping[rawGeo]:
                     mappedGeo = geoMapping[rawGeo]
                 else:
@@ -2351,14 +2544,14 @@ def bLoadSkinValues(loadOnSelection, inputFile, namespace='', geometry=False, jo
 
             FilePosition = 1
 
-            if cmds.objExists(PolygonObject):
+            if cmds.objExists(PolygonObject) and (targetGeoSet is None or currentRawGeo in targetGeoSet):
                 mel.eval("select " + PolygonObject)
                 mel.eval("refresh")
 
     input.close()
 
     if loadBlendShapes and not loadOnSelection:
-        bLoadBlendShapes(inputFile, namespace=namespace, geoMapping=geoMapping)
+        bLoadBlendShapes(inputFile, namespace=namespace, geoMapping=geoMapping, targetGeos=targetGeos)
 
     print('done loading weights, it took ', (time.time()-timeBefore), ' seconds.')
 
