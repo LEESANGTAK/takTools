@@ -18,7 +18,7 @@ from maya.api import OpenMaya as om
 import maya.cmds as cmds
 
 
-DEFAULT_CURVATURE = 2.0  # Default curvature value for the curve creation
+DEFAULT_CURVATURE = 3.0  # Default curvature value for the curve creation
 TIME_OUT_THRESHOLD = 3.0  # Time threshold in seconds for the curve creation process
 MAX_SAMPLE_POINTS = 1500  # Max points sampled for centerline extraction
 MIN_REBUILD_SPANS = 4
@@ -305,6 +305,15 @@ def showGUI():
 
     cmds.rowColumnLayout(numberOfColumns=2, columnWidth=[(1, 100), (2, 100)])
     cmds.text(
+        label='for Each Mesh:',
+        annotation=(
+            'Create center curves for each selected mesh.\n'
+            f'Default is False'
+        ),
+    )
+    cmds.checkBox('perMeshChkBox', label='', value=False, annotation='Check to create center curves for each selected mesh.')
+
+    cmds.text(
         label='Curvature:',
         annotation=(
             'Higher value follows tighter curves with more spans.\n'
@@ -332,15 +341,16 @@ def showGUI():
 
 def main(*args):
     # Get user input
+    perMesh = cmds.checkBox('perMeshChkBox', q=True, value=True)
     curvature = cmds.floatField('curvatureFltFld', q=True, value=True)
     rootLocator = cmds.textField('rootLocTxtFld', q=True, text=True)
 
-    centerCurves = create_from_selection(curvature, rootLocator)
+    centerCurves = create_from_selection(perMesh, curvature, rootLocator)
     if centerCurves:
         cmds.select(centerCurves, r=True)
 
 
-def create_from_selection(curvature=DEFAULT_CURVATURE, rootLocator=None):
+def create_from_selection(perMesh=False, curvature=DEFAULT_CURVATURE, rootLocator=None):
     centerCurves = []
 
     # Filter selected vertices and meshes
@@ -373,60 +383,28 @@ def create_from_selection(curvature=DEFAULT_CURVATURE, rootLocator=None):
 
         # Process for the selected meshes
         if selected_meshes:
-            cmds.progressBar('progBar', e=True, min=0, max=len(selected_meshes))
-            noCurveMeshes = []
-
-            # Process first pass for the meshes
-            for mesh in selected_meshes:
-                if cmds.progressBar('progBar', q=True, isCancelled=True):
-                    break
-
-                vertices = cmds.ls(cmds.polyListComponentConversion(mesh, toVertex=True), flatten=True)
-                centerCrv = createCurve(curvature, rootLocator, vertices)
-                if centerCrv:
-                    centerCurves.append(centerCrv)
-                else:
-                    noCurveMeshes.append(mesh)
-
-            # Process for the meshes that could not create curve
-            if noCurveMeshes:
-                cmds.window('centerCrvProgWin', e=True, title='Creating center curves for error meshes.')
-                cmds.progressBar('progBar', e=True, min=0, max=len(noCurveMeshes))
-
-                noCurveMeshesRemesh = noCurveMeshes
-                noCurveMeshes = []
-
-                for noCrvMeshRemesh in noCurveMeshesRemesh:
+            if perMesh:
+                cmds.progressBar('progBar', e=True, min=0, max=len(selected_meshes))
+                for mesh in selected_meshes:
                     if cmds.progressBar('progBar', q=True, isCancelled=True):
                         break
 
-                    remesh = cmds.polyRemesh(
-                        noCrvMeshRemesh,
-                        constructionHistory=1,
-                        maxEdgeLength=1,
-                        useRelativeValues=1,
-                        collapseThreshold=20,
-                        smoothStrength=0,
-                        tessellateBorders=1,
-                        interpolationType=2
-                    )
-
-                    vertices = cmds.ls(cmds.polyListComponentConversion(noCrvMeshRemesh, toVertex=True), flatten=True)
+                    vertices = cmds.ls(cmds.polyListComponentConversion(mesh, toVertex=True), flatten=True)
                     centerCrv = createCurve(curvature, rootLocator, vertices)
                     if centerCrv:
                         centerCurves.append(centerCrv)
-                    else:
-                        noCurveMeshes.append(noCrvMeshRemesh)
+            else:
+                cmds.progressBar('progBar', e=True, min=0, max=1)
+                all_vertices = []
+                for mesh in selected_meshes:
+                    vertices = cmds.ls(cmds.polyListComponentConversion(mesh, toVertex=True), flatten=True)
+                    all_vertices.extend(vertices)
 
-                    cmds.delete(remesh)
-
-            # User feedback for the final error meshes
-            if noCurveMeshes:
-                if not cmds.objExists('noCurveMeshes_set'):
-                    cmds.sets(noCurveMeshes, n='noCurveMeshes_set')
-                else:
-                    cmds.sets(noCurveMeshes, forceElement='noCurveMeshes_set')
-                cmds.warning("Could not create curves for the following meshes: {}\nCheck the 'noCurveMeshes_set' object set.".format(", ".join(noCurveMeshes)))
+                centerCrv = createCurve(curvature, rootLocator, all_vertices)
+                if not centerCrv:
+                    cmds.warning("Can't create a curve from selected meshes.")
+                    return centerCurves
+                centerCurves.append(centerCrv)
     finally:
         # End progress bar and clean up UI even on early return or error
         if cmds.progressBar('progBar', exists=True):
