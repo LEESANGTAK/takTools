@@ -164,10 +164,10 @@ def addInfCopySkin(source=None, targets=None):
 
     # When no source and no targets are given, get the first selected object as source and the rest as targets.
     if not source and not targets:
-        sels = cmds.ls(os=True, fl=True)
+        sels = cmds.ls(os=True) or []
 
         # Filter components and geometries
-        components = cmds.filterExpand(sels, sm=[28, 31, 32, 34]) or []  # Components that in a object set are filtered also
+        components = cmds.filterExpand(sels, sm=[28, 31, 32, 34], ex=False) or []  # Components that in a object set are filtered also
         geometries = cmds.filterExpand(sels, sm=[9, 10, 12]) or []
 
         # Get source and targets depends on selection state

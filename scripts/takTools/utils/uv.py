@@ -65,7 +65,7 @@ def normalizeCardUVs(selections):
     # Get a mesh and dupMesh from selections
     mesh = None
     dupMesh = None
-    faces = cmds.filterExpand(selections, sm=34)
+    faces = cmds.filterExpand(selections, sm=34, ex=False) or []
     if faces:
         mesh = [cmds.listRelatives(shape, p=True)[0] for shape in list(set(cmds.ls(faces, objectsOnly=True)))][0]
         dupMesh = meshUtil.duplicateFace(faces)

@@ -200,7 +200,7 @@ def setupDriveClusters(curve):
 
 
 def extractCurveFromSelectedEdges():
-    edges = cmds.filterExpand(cmds.ls(sl=True, fl=True), sm=32)
+    edges = cmds.filterExpand(cmds.ls(sl=True, fl=False), sm=32, ex=False) or []
     if not edges:
         cmds.warning('Please select polygon edges first.')
         return

@@ -177,8 +177,8 @@ class SkinWeights(object):
 
         # Get vertices from selection
         selComponents = cmds.ls(sl=True, fl=True)
-        self.selVertices = cmds.filterExpand(selComponents, sm=[31, 28, 46]) or []
-        selEdgesFaces = cmds.filterExpand(selComponents, sm=[32, 34])
+        self.selVertices = cmds.filterExpand(selComponents, sm=[31, 28, 46], ex=False) or []
+        selEdgesFaces = cmds.filterExpand(selComponents, sm=[32, 34], ex=False) or []
         if selEdgesFaces:
             verticesFromEdgesFaces = cmds.ls(cmds.polyListComponentConversion(selEdgesFaces, toVertex=True), fl=True)
             self.selVertices.extend(verticesFromEdgesFaces)
@@ -604,7 +604,7 @@ def transferWeights(*args):
         cmds.warning('Provided not enough influences. Please set source influence and target influence.')
         return
 
-    selComponents = cmds.filterExpand(cmds.ls(sl=True, fl=True), sm=[31, 32, 34])
+    selComponents = cmds.filterExpand(cmds.ls(sl=True, fl=True), sm=[31, 32, 34], ex=False) or []
     selVtxs = cmds.ls(cmds.polyListComponentConversion(selComponents, toVertex=True), fl=True)
     meshes = list(set(cmds.ls(selVtxs, objectsOnly=True)))
     if not selVtxs:

@@ -311,8 +311,8 @@ def resolve_selection():
         return None, None, "Select components on a single polygon mesh."
 
     target_mesh = mesh_hilited[0]
-    verts = cmds.filterExpand(sel, sm=31) or []
-    other_comps = cmds.filterExpand(sel, sm=(32, 34, 35)) or []
+    verts = cmds.filterExpand(sel, sm=31, ex=False) or []
+    other_comps = cmds.filterExpand(sel, sm=(32, 34, 35), ex=False) or []
     if other_comps:
         converted = cmds.polyListComponentConversion(other_comps, toVertex=True) or []
         verts.extend(converted)
@@ -341,7 +341,7 @@ def resolve_selection():
 
 def extract_selected_edge_indices(mesh_name=None):
     """Return sorted list of selected edge indices on `mesh_name` (or active selection's mesh)."""
-    edges = cmds.filterExpand(cmds.ls(sl=True) or [], sm=32) or []
+    edges = cmds.filterExpand(cmds.ls(sl=True) or [], sm=32, ex=False) or []
     if not edges:
         return [], "Select one or more center edges on the mesh."
 

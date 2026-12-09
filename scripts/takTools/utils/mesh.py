@@ -22,12 +22,12 @@ def duplicateFace(faces=None):
 
         faces = []
         # Filter faces
-        filteredFaces = cmds.filterExpand(sels, sm=34)
+        filteredFaces = cmds.filterExpand(sels, sm=34, ex=False) or []
         if filteredFaces:
             faces.extend(filteredFaces)
 
         # Filter vertices and edges then convert to faces
-        vtxsEdges = cmds.filterExpand(sels, sm=[31, 32])
+        vtxsEdges = cmds.filterExpand(sels, sm=[31, 32], ex=False) or []
         if vtxsEdges:
             convertedFaces = cmds.polyListComponentConversion(vtxsEdges, toFace=True)
             faces.extend(convertedFaces)

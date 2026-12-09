@@ -92,7 +92,7 @@ def addInfCopySkin(source=None, targets=None):
         sels = cmds.ls(os=True, fl=True)
 
         # Filter components and geometries
-        components = cmds.filterExpand(sels, sm=[28, 31, 32, 34]) or []  # Components that in a object set are filtered also
+        components = cmds.filterExpand(sels, sm=[28, 31, 32, 34], ex=False) or []  # Components that in a object set are filtered also
         geometries = cmds.filterExpand(sels, sm=[9, 10, 12]) or []
 
         # Get source and targets depends on selection state
@@ -274,7 +274,7 @@ def copySkinSets(sourceSkinMesh, targetSets):
         # Filter out meshes and mesh components from set members
         setMembers = cmds.ls(cmds.sets(targetSet, q=True), fl=True)
         meshes = cmds.filterExpand(setMembers, sm=12)
-        meshComponents = cmds.filterExpand(setMembers, sm=[31, 32, 33])
+        meshComponents = cmds.filterExpand(setMembers, sm=[31, 32, 33], ex=False) or []
 
         if meshes:
             for mesh in meshes:
@@ -619,7 +619,7 @@ def pruneSkinInfluences(mesh, skinClst, maxInfs):
 
 
 def simplifySkin(*args):
-    selComponents = cmds.filterExpand(cmds.ls(sl=True, fl=True), sm=[31, 32, 34])
+    selComponents = cmds.filterExpand(cmds.ls(sl=True, fl=False), sm=[31, 32, 34], ex=False) or []
     faces = cmds.polyListComponentConversion(selComponents, toFace=True)
     mesh = cmds.ls(selComponents, objectsOnly=True)[0]
 
@@ -657,7 +657,7 @@ def simplifySkin(*args):
 
 
 def conformSkin(*args):
-    selFaces = cmds.filterExpand(cmds.ls(sl=True, fl=True), sm=[34])
+    selFaces = cmds.filterExpand(cmds.ls(sl=True, fl=False), sm=[34], ex=False) or []
     if not selFaces:
         cmds.error('Please select faces to conform skin weights.')
         return

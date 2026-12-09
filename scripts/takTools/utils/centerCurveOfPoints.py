@@ -355,7 +355,7 @@ def create_from_selection(perMesh=False, curvature=DEFAULT_CURVATURE, rootLocato
 
     # Filter selected vertices and meshes
     sels = cmds.ls(sl=True, fl=True)
-    selected_vertices = cmds.filterExpand(sels, sm=[28, 31])
+    selected_vertices = cmds.filterExpand(sels, sm=[28, 31], ex=False) or []
     selected_meshes = cmds.filterExpand(sels, sm=12)
 
     # End process if has no selected vertices or meshes
