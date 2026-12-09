@@ -58,17 +58,63 @@ TAB_PANE_BORDER = 1
 TAB_BODY_H_MARGIN = 4
 
 
+_NON_KEYPAD_MODIFIERS = (
+    QtCore.Qt.ControlModifier | QtCore.Qt.AltModifier | QtCore.Qt.MetaModifier
+)
+_SEARCH_INPUT_CLAIMED_KEYS = (
+    QtCore.Qt.Key_Return,
+    QtCore.Qt.Key_Enter,
+    QtCore.Qt.Key_Escape,
+    QtCore.Qt.Key_Up,
+    QtCore.Qt.Key_Down,
+)
+
+
 class _SearchLineEdit(QtWidgets.QLineEdit):
-    """Search input that emits escapePressed when Escape is hit."""
+    """Search input that claims Return/Enter/Escape/Up/Down before Maya shortcuts."""
 
     escapePressed = QtCore.Signal()
+    navigateRequested = QtCore.Signal(int)
+
+    def event(self, event):
+        if (
+            event.type() == QtCore.QEvent.ShortcutOverride
+            and event.key() in _SEARCH_INPUT_CLAIMED_KEYS
+            and not (event.modifiers() & _NON_KEYPAD_MODIFIERS)
+        ):
+            event.accept()
+            return True
+        return super().event(event)
 
     def keyPressEvent(self, event):
-        if event.key() == QtCore.Qt.Key_Escape:
-            self.escapePressed.emit()
+        if not (event.modifiers() & _NON_KEYPAD_MODIFIERS):
+            key = event.key()
+            if key == QtCore.Qt.Key_Escape:
+                self.escapePressed.emit()
+                event.accept()
+                return
+            if key in (QtCore.Qt.Key_Return, QtCore.Qt.Key_Enter):
+                super().keyPressEvent(event)
+                event.accept()
+                return
+            if key == QtCore.Qt.Key_Up:
+                self.navigateRequested.emit(-1)
+                event.accept()
+                return
+            if key == QtCore.Qt.Key_Down:
+                self.navigateRequested.emit(1)
+                event.accept()
+                return
+        super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event):
+        if (
+            event.key() in _SEARCH_INPUT_CLAIMED_KEYS
+            and not (event.modifiers() & _NON_KEYPAD_MODIFIERS)
+        ):
             event.accept()
             return
-        super().keyPressEvent(event)
+        super().keyReleaseEvent(event)
 
 
 def _get_scrollbar_extent():
@@ -188,6 +234,7 @@ class TakToolsDockWidget(MayaQWidgetDockableMixin, QtWidgets.QWidget):
         self.search_edit.textChanged.connect(self._on_search_changed)
         self.search_edit.returnPressed.connect(self._on_search_return)
         self.search_edit.escapePressed.connect(self.clear_search)
+        self.search_edit.navigateRequested.connect(self._on_search_navigate)
         search_row.addWidget(self.search_edit, 1)
 
         root_layout.addLayout(search_row)
@@ -297,6 +344,7 @@ class TakToolsDockWidget(MayaQWidgetDockableMixin, QtWidgets.QWidget):
         self.search_results_widget.locateRequested.connect(self._locate_tool)
         self.search_results_widget.editRequested.connect(self._edit_tool)
         self.search_results_widget.copyCommandRequested.connect(self._copy_tool_command)
+        self.search_results_widget.escapePressed.connect(self.clear_search)
         self.top_stack.addWidget(self.search_results_widget)
 
         # Bottom Outliner Container
@@ -942,6 +990,10 @@ class TakToolsDockWidget(MayaQWidgetDockableMixin, QtWidgets.QWidget):
     def _on_search_return(self):
         if self.top_stack.currentWidget() is self.search_results_widget:
             self.search_results_widget.run_selected_or_first()
+
+    def _on_search_navigate(self, delta):
+        if self.top_stack.currentWidget() is self.search_results_widget:
+            self.search_results_widget.move_selection(delta)
 
     def clear_search(self):
         self.search_edit.clear()

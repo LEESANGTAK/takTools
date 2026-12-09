@@ -933,6 +933,67 @@ class DragHoverTabWidget(QtWidgets.QTabWidget):
         exec_menu(menu, bar.mapToGlobal(local_pos))
 
 
+_NON_KEYPAD_MODIFIERS = (
+    QtCore.Qt.ControlModifier | QtCore.Qt.AltModifier | QtCore.Qt.MetaModifier
+)
+_SEARCH_LIST_NAV_KEYS = (
+    QtCore.Qt.Key_Up,
+    QtCore.Qt.Key_Down,
+    QtCore.Qt.Key_PageUp,
+    QtCore.Qt.Key_PageDown,
+    QtCore.Qt.Key_Home,
+    QtCore.Qt.Key_End,
+)
+_SEARCH_LIST_CLAIMED_KEYS = (
+    QtCore.Qt.Key_Return,
+    QtCore.Qt.Key_Enter,
+    QtCore.Qt.Key_Escape,
+) + _SEARCH_LIST_NAV_KEYS
+
+
+class _SearchResultsListWidget(QtWidgets.QListWidget):
+    """QListWidget that claims Return/Enter/Escape/navigation keys before Maya shortcuts."""
+
+    returnPressed = QtCore.Signal()
+    escapePressed = QtCore.Signal()
+
+    def event(self, event):
+        if (
+            event.type() == QtCore.QEvent.ShortcutOverride
+            and event.key() in _SEARCH_LIST_CLAIMED_KEYS
+            and not (event.modifiers() & _NON_KEYPAD_MODIFIERS)
+        ):
+            event.accept()
+            return True
+        return super().event(event)
+
+    def keyPressEvent(self, event):
+        if not (event.modifiers() & _NON_KEYPAD_MODIFIERS):
+            key = event.key()
+            if key in (QtCore.Qt.Key_Return, QtCore.Qt.Key_Enter):
+                self.returnPressed.emit()
+                event.accept()
+                return
+            if key == QtCore.Qt.Key_Escape:
+                self.escapePressed.emit()
+                event.accept()
+                return
+            if key in _SEARCH_LIST_NAV_KEYS:
+                super().keyPressEvent(event)
+                event.accept()
+                return
+        super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event):
+        if (
+            event.key() in _SEARCH_LIST_CLAIMED_KEYS
+            and not (event.modifiers() & _NON_KEYPAD_MODIFIERS)
+        ):
+            event.accept()
+            return
+        super().keyReleaseEvent(event)
+
+
 class InlineSearchResultsWidget(QtWidgets.QWidget):
     """Inline search results panel displayed inside the dock when filtering tools."""
 
@@ -940,6 +1001,7 @@ class InlineSearchResultsWidget(QtWidgets.QWidget):
     locateRequested = QtCore.Signal(str, int)
     editRequested = QtCore.Signal(str, int)
     copyCommandRequested = QtCore.Signal(str, int)
+    escapePressed = QtCore.Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -953,12 +1015,14 @@ class InlineSearchResultsWidget(QtWidgets.QWidget):
         self.status_label.setStyleSheet('color: #AAAAAA; font-weight: bold; padding: 2px;')
         layout.addWidget(self.status_label)
 
-        self.list_widget = QtWidgets.QListWidget()
+        self.list_widget = _SearchResultsListWidget()
         self.list_widget.setIconSize(QtCore.QSize(24, 24))
         self.list_widget.setUniformItemSizes(False)
         self.list_widget.setAlternatingRowColors(True)
         self.list_widget.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
         self.list_widget.itemDoubleClicked.connect(self._on_item_activated)
+        self.list_widget.returnPressed.connect(self.run_selected_or_first)
+        self.list_widget.escapePressed.connect(self.escapePressed)
         self.list_widget.customContextMenuRequested.connect(self._show_context_menu)
         layout.addWidget(self.list_widget)
 
@@ -985,6 +1049,7 @@ class InlineSearchResultsWidget(QtWidgets.QWidget):
             item.setSizeHint(QtCore.QSize(0, 40))
 
             row_widget = QtWidgets.QWidget()
+            row_widget.setFocusPolicy(QtCore.Qt.NoFocus)
             row_layout = QtWidgets.QHBoxLayout(row_widget)
             row_layout.setContentsMargins(6, 3, 6, 3)
             row_layout.setSpacing(8)
@@ -1025,9 +1090,28 @@ class InlineSearchResultsWidget(QtWidgets.QWidget):
         if self.list_widget.count() > 0:
             self.list_widget.setCurrentRow(0)
 
+    def move_selection(self, delta):
+        """Move the current selection row up or down within result bounds."""
+        count = self.list_widget.count()
+        if count <= 0:
+            return
+        cur_row = self.list_widget.currentRow()
+        if cur_row < 0:
+            new_row = 0 if delta >= 0 else count - 1
+        else:
+            new_row = max(0, min(count - 1, cur_row + delta))
+        self.list_widget.setCurrentRow(new_row)
+        item = self.list_widget.item(new_row)
+        if item is not None:
+            self.list_widget.scrollToItem(item)
+
     def run_selected_or_first(self):
         """Run the currently selected item or the top result."""
         item = self.list_widget.currentItem()
+        if item is None:
+            selected = self.list_widget.selectedItems()
+            if selected:
+                item = selected[0]
         if item is None and self.list_widget.count() > 0:
             item = self.list_widget.item(0)
         if item is None:
