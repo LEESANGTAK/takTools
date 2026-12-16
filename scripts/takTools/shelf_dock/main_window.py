@@ -146,6 +146,7 @@ class TakToolsDockWidget(MayaQWidgetDockableMixin, QtWidgets.QWidget):
         self._sub_dialogs = []
         self._outliner_layout = None
         self._locate_overlay = None
+        self._initial_layout_seq = 0
 
         self._build_ui()
         self._rebuild_all_shelves(select_tab=self.prefs.default_task_tab)
@@ -494,6 +495,28 @@ class TakToolsDockWidget(MayaQWidgetDockableMixin, QtWidgets.QWidget):
             return
         self.apply_preferred_width()
         self._apply_splitter_sizes()
+
+    def schedule_initial_layout(self, delays=(0, 150, 400)):
+        """Schedule deferred layout passes so width/splitter settle after Maya workspace restore."""
+        if not is_valid(self):
+            return
+        self._initial_layout_seq += 1
+        seq = self._initial_layout_seq
+        for delay in delays:
+            QtCore.QTimer.singleShot(
+                delay,
+                lambda w=self, s=seq, d=delay: w._run_scheduled_initial_layout(s, d)
+                if is_valid(w)
+                else None,
+            )
+
+    def _run_scheduled_initial_layout(self, seq, delay):
+        if not is_valid(self) or self._initial_layout_seq != seq:
+            return
+        if delay > 0 and abs(self.width() - self.compute_preferred_width()) <= 4:
+            self._apply_splitter_sizes()
+            return
+        self.apply_preferred_layout()
 
     def _ensure_ancestor_object_names(self):
         """Ensure every widget in the Outliner parent chain has a non-empty objectName so MQtUtil.fullName has no '||'."""
@@ -1143,6 +1166,7 @@ class TakToolsDockWidget(MayaQWidgetDockableMixin, QtWidgets.QWidget):
     # ---- Lifecycle Cleanup ----
     def cleanup(self):
         """Release Maya panels and child dialogs before closing."""
+        self._initial_layout_seq += 1
         self._stop_locate_overlay()
         try:
             if hasattr(self, 'task_tabs') and is_valid(self.task_tabs):
@@ -1272,9 +1296,7 @@ def show_ui(restore=False, if_missing=False):
             _ACTIVE_DOCK_INSTANCE
         ):
             inst = _ACTIVE_DOCK_INSTANCE
-            QtCore.QTimer.singleShot(
-                0, lambda w=inst: w.apply_preferred_layout() if is_valid(w) else None
-            )
+            inst.schedule_initial_layout()
             return inst
 
     if restore:
@@ -1295,9 +1317,7 @@ def show_ui(restore=False, if_missing=False):
             omui.MQtUtil.addWidgetToMayaLayout(int(widget_ptr), int(restored_ctrl))
         _ACTIVE_DOCK_INSTANCE.embed_outliner()
         inst = _ACTIVE_DOCK_INSTANCE
-        QtCore.QTimer.singleShot(
-            0, lambda w=inst: w._apply_splitter_sizes() if is_valid(w) else None
-        )
+        inst.schedule_initial_layout()
         return inst
 
     _cleanup_legacy_ui()
@@ -1337,9 +1357,7 @@ def show_ui(restore=False, if_missing=False):
     )
     _ACTIVE_DOCK_INSTANCE.embed_outliner()
     inst = _ACTIVE_DOCK_INSTANCE
-    QtCore.QTimer.singleShot(
-        0, lambda w=inst: w.apply_preferred_layout() if is_valid(w) else None
-    )
+    inst.schedule_initial_layout()
     return inst
 
 
