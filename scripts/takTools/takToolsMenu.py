@@ -72,9 +72,9 @@ def showMenu():
         sourceType="python"
     )
     cmds.menuItem(
-        label="bSkinSaver",
+        label="DeformerSaver",
         image="save.png",
-        command="import takTools.rigging.bSkinSaver as bSkinSaver\nimport importlib;importlib.reload(bSkinSaver)\nbSkinSaver.showUI()",
+        command="import takTools.rigging.deformer_saver as deformer_saver\nimport importlib;importlib.reload(deformer_saver)\ndeformer_saver.showUI()",
         sourceType="python"
     )
     cmds.menuItem(

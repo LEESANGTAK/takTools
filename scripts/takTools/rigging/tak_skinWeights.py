@@ -868,6 +868,6 @@ def setDirectory(*args):
 
 
 def bSkinSaverGUI(*args):
-    import takTools.rigging.bSkinSaver as bSkinSaver
-    import importlib as imp; imp.reload(bSkinSaver)
-    bSkinSaver.showUI()
+    import takTools.rigging.deformer_saver as deformer_saver
+    import importlib as imp; imp.reload(deformer_saver)
+    deformer_saver.showUI()

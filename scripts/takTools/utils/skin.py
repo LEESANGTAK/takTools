@@ -9,7 +9,7 @@ from . import globalUtil; reload(globalUtil)
 from . import mesh as meshUtil; reload(meshUtil)
 from . import bifrost as bfUtil; reload(bfUtil)
 from . import joint as jntUtil; reload(jntUtil)
-from ..rigging import bSkinSaver as bsk
+from ..rigging import deformer_saver as bsk
 from ..rigging import sculptSkinAPI as ssAPI
 
 

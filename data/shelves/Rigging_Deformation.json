@@ -194,11 +194,11 @@
             "noDefaultPopup": true
         },
         {
-            "label": "bSkinSaver",
-            "annotation": "Show bSkinSaver GUI.",
+            "label": "DeformerSaver",
+            "annotation": "Show DeformerSaver GUI.",
             "image1": "save.png",
-            "imageOverlayLabel": "skin",
-            "command": "import takTools.rigging.bSkinSaver as bSkinSaver\nimport importlib\nimportlib.reload(bSkinSaver)\nbSkinSaver.showUI()",
+            "imageOverlayLabel": "deform",
+            "command": "import takTools.rigging.deformer_saver as deformer_saver\nimport importlib\nimportlib.reload(deformer_saver)\ndeformer_saver.showUI()",
             "sourceType": "python",
             "noDefaultPopup": true
         },
