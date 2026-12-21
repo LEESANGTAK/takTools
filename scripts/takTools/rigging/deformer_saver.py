@@ -122,18 +122,30 @@ def showSkinRemapDialog(swFilePath, namespace='', geoCheck=False, parent=None, i
 # File / Scene Query & Matching Utilities
 # ---------------------------------------------------------------------
 
+def getDeformerBasePath(inputFile):
+    """Return normalized base path without extension (supports .sw, .abc, and *_blendShapes/manifest.json)."""
+    nicePath = inputFile.replace('\\', '/').rstrip('/')
+    if os.path.basename(nicePath) == 'manifest.json':
+        parentDir = os.path.dirname(nicePath)
+        if parentDir.endswith('_blendShapes'):
+            return parentDir[:-len('_blendShapes')]
+    basePath, _ = os.path.splitext(nicePath)
+    return basePath
+
+
+def getSwFilePath(inputFile):
+    """Return the corresponding .sw file path for the given input path."""
+    return "{}{}".format(getDeformerBasePath(inputFile), EXT)
+
+
 def getAbcFilePath(inputFile):
     """Return the corresponding .abc file path for the given .sw file path."""
-    nicePath = inputFile.replace('\\', '/')
-    basePath, _ = os.path.splitext(nicePath)
-    return "{}.abc".format(basePath)
+    return "{}.abc".format(getDeformerBasePath(inputFile))
 
 
 def getBlendShapeDir(inputFile):
     """Return the blendShapes export/import directory path for the given .sw file path."""
-    nicePath = inputFile.replace('\\', '/')
-    basePath, _ = os.path.splitext(nicePath)
-    return "{}_blendShapes".format(basePath)
+    return "{}_blendShapes".format(getDeformerBasePath(inputFile))
 
 
 def parseSwFileJoints(inputFile):
@@ -146,35 +158,55 @@ def parseSwFileJoints(inputFile):
     if not inputFile or not os.path.isfile(inputFile):
         return [], {}, []
 
+    with open(inputFile, 'r') as f:
+        content = f.read()
+
+    if not content:
+        return [], {}, []
+
+    content = content.replace('\r\n', '\n').replace('\r', '\n')
+
     objects = []
     objectJoints = {}
     uniqueJoints = []
     seen = set()
 
-    currentObj = None
-    filePosition = 0
+    sep = '\n============'
+    pos = 0
+    n = len(content)
 
-    with open(inputFile, 'r') as f:
-        for line in f:
-            stripped = line.strip()
-            if not stripped:
-                if filePosition == 2:
-                    filePosition = 0
-                continue
+    while pos < n:
+        while pos < n and content[pos] in ' \t\n':
+            pos += 1
+        if pos >= n:
+            break
 
-            if filePosition == 0:
-                currentObj = stripped
-                objects.append(currentObj)
-                objectJoints[currentObj] = []
-                filePosition = 1
-            elif filePosition == 1:
-                if stripped.startswith("============"):
-                    filePosition = 2
-                else:
-                    objectJoints[currentObj].append(stripped)
-                    if stripped not in seen:
-                        seen.add(stripped)
-                        uniqueJoints.append(stripped)
+        sepIdx = content.find(sep, pos)
+        if sepIdx == -1:
+            headerText = content[pos:]
+            nextPos = n
+        else:
+            headerText = content[pos:sepIdx]
+            lineEnd = content.find('\n', sepIdx + 1)
+            if lineEnd == -1:
+                nextPos = n
+            else:
+                blankIdx = content.find('\n\n', lineEnd)
+                nextPos = (blankIdx + 2) if blankIdx != -1 else n
+
+        headerLines = [ln.strip() for ln in headerText.split('\n') if ln.strip()]
+        if headerLines:
+            objName = headerLines[0]
+            if objName not in objectJoints:
+                objects.append(objName)
+                objectJoints[objName] = []
+            for jnt in headerLines[1:]:
+                objectJoints[objName].append(jnt)
+                if jnt not in seen:
+                    seen.add(jnt)
+                    uniqueJoints.append(jnt)
+
+        pos = nextPos
 
     return objects, objectJoints, uniqueJoints
 
@@ -443,7 +475,7 @@ def getGeometryBlendShapes(geoList):
         shapes = cmds.listRelatives(geoLong, shapes=True, noIntermediate=True, fullPath=True) or []
         if not shapes:
             continue
-        hist = cmds.listHistory(shapes, pruneDagObjects=True) or []
+        hist = cmds.listHistory(shapes, pruneDagObjects=True, interestLevel=1) or []
         for node in reversed(hist):
             if cmds.nodeType(node) != 'blendShape' or node in seenNodes:
                 continue
@@ -774,7 +806,7 @@ def bFindSkinCluster(objectName):
     return False
 
 
-def bSaveSkinValues(inputFile, geometry=False, blendShapes=None):
+def bSaveSkinValues(inputFile, geometry=False, blendShapes=None, skinWeights=True):
     """Save skin weights (.sw), and optionally geometry (.abc) and blendShapes (.shp)."""
     selGeos = getSelectedGeometries()
     if not selGeos:
@@ -783,6 +815,10 @@ def bSaveSkinValues(inputFile, geometry=False, blendShapes=None):
 
     if blendShapes is None:
         blendShapes = bool(geometry)
+
+    if not (skinWeights or geometry or blendShapes):
+        cmds.warning('no export option selected')
+        return False
 
     timeBefore = time.time()
 
@@ -820,67 +856,69 @@ def bSaveSkinValues(inputFile, geometry=False, blendShapes=None):
     if blendShapes:
         bSaveBlendShapes(inputFile, selGeos, envelopeOverrides=savedEnvelopes)
 
-    with open(inputFile, 'w') as output:
-        cmds.select(selGeos, r=True)
-        selection = OpenMaya.MSelectionList()
-        OpenMaya.MGlobal.getActiveSelectionList(selection)
-        iterate = OpenMaya.MItSelectionList(selection)
+    if skinWeights:
+        swFilePath = getSwFilePath(inputFile)
+        with open(swFilePath, 'w') as output:
+            cmds.select(selGeos, r=True)
+            selection = OpenMaya.MSelectionList()
+            OpenMaya.MGlobal.getActiveSelectionList(selection)
+            iterate = OpenMaya.MItSelectionList(selection)
 
-        while not iterate.isDone():
-            node = OpenMaya.MDagPath()
-            component = OpenMaya.MObject()
-            iterate.getDagPath(node, component)
-            objectName = OpenMaya.MFnDagNode(node).name()
+            while not iterate.isDone():
+                node = OpenMaya.MDagPath()
+                component = OpenMaya.MObject()
+                iterate.getDagPath(node, component)
+                objectName = OpenMaya.MFnDagNode(node).name()
 
-            newTransform = OpenMaya.MFnTransform(node)
-            for childIndex in range(newTransform.childCount()):
-                childObject = newTransform.child(childIndex)
-                if childObject.hasFn(OpenMaya.MFn.kMesh) or childObject.hasFn(OpenMaya.MFn.kNurbsSurface) or childObject.hasFn(OpenMaya.MFn.kCurve):
-                    fnChildDag = OpenMaya.MFnDagNode(childObject)
-                    if fnChildDag.isIntermediateObject():
-                        continue
-                    skinCluster = bFindSkinCluster(fnChildDag.partialPathName())
-                    if skinCluster is not False:
-                        bSkinPath = OpenMaya.MDagPath()
-                        fnSkinCluster = OpenMayaAnim.MFnSkinCluster(skinCluster)
-                        fnSkinCluster.getPathAtIndex(0, bSkinPath)
-                        if OpenMaya.MFnDagNode(bSkinPath).isIntermediateObject():
-                            fnChildDag.getPath(bSkinPath)
+                newTransform = OpenMaya.MFnTransform(node)
+                for childIndex in range(newTransform.childCount()):
+                    childObject = newTransform.child(childIndex)
+                    if childObject.hasFn(OpenMaya.MFn.kMesh) or childObject.hasFn(OpenMaya.MFn.kNurbsSurface) or childObject.hasFn(OpenMaya.MFn.kCurve):
+                        fnChildDag = OpenMaya.MFnDagNode(childObject)
+                        if fnChildDag.isIntermediateObject():
+                            continue
+                        skinCluster = bFindSkinCluster(fnChildDag.partialPathName())
+                        if skinCluster is not False:
+                            bSkinPath = OpenMaya.MDagPath()
+                            fnSkinCluster = OpenMayaAnim.MFnSkinCluster(skinCluster)
+                            fnSkinCluster.getPathAtIndex(0, bSkinPath)
+                            if OpenMaya.MFnDagNode(bSkinPath).isIntermediateObject():
+                                fnChildDag.getPath(bSkinPath)
 
-                        influenceArray = OpenMaya.MDagPathArray()
-                        fnSkinCluster.influenceObjects(influenceArray)
-                        influentsCount = influenceArray.length()
-                        output.write(objectName + '\n')
+                            influenceArray = OpenMaya.MDagPathArray()
+                            fnSkinCluster.influenceObjects(influenceArray)
+                            influentsCount = influenceArray.length()
+                            output.write(objectName + '\n')
 
-                        for k in range(influentsCount):
-                            jointTokens = str(influenceArray[k].fullPathName()).split('|')
-                            jointName = _stripNamespace(jointTokens[-1])
-                            output.write(jointName + '\n')
+                            for k in range(influentsCount):
+                                jointTokens = str(influenceArray[k].fullPathName()).split('|')
+                                jointName = _stripNamespace(jointTokens[-1])
+                                output.write(jointName + '\n')
 
-                        output.write('============\n')
+                            output.write('============\n')
 
-                        fnVtxComp = OpenMaya.MFnSingleIndexedComponent()
-                        vtxComponents = fnVtxComp.create(OpenMaya.MFn.kMeshVertComponent)
+                            fnVtxComp = OpenMaya.MFnSingleIndexedComponent()
+                            vtxComponents = fnVtxComp.create(OpenMaya.MFn.kMeshVertComponent)
 
-                        vertexCount = OpenMaya.MItGeometry(bSkinPath).count()
-                        for i in range(vertexCount):
-                            fnVtxComp.addElement(i)
+                            vertexCount = OpenMaya.MItGeometry(bSkinPath).count()
+                            for i in range(vertexCount):
+                                fnVtxComp.addElement(i)
 
-                        WeightArray = OpenMaya.MFloatArray()
-                        scriptUtil = OpenMaya.MScriptUtil()
-                        infCountPtr = scriptUtil.asUintPtr()
-                        fnSkinCluster.getWeights(bSkinPath, vtxComponents, WeightArray, infCountPtr)
-                        infCount = OpenMaya.MScriptUtil.getUint(infCountPtr)
+                            WeightArray = OpenMaya.MFloatArray()
+                            scriptUtil = OpenMaya.MScriptUtil()
+                            infCountPtr = scriptUtil.asUintPtr()
+                            fnSkinCluster.getWeights(bSkinPath, vtxComponents, WeightArray, infCountPtr)
+                            infCount = OpenMaya.MScriptUtil.getUint(infCountPtr)
 
-                        for i in range(vertexCount):
-                            saveString = ' '.join(
-                                ['0' if x == 0 else str(x) for x in WeightArray[i * infCount:(i + 1) * infCount]]
-                            )
-                            output.write(saveString + '\n')
+                            for i in range(vertexCount):
+                                saveString = ' '.join(
+                                    ['0' if x == 0 else str(x) for x in WeightArray[i * infCount:(i + 1) * infCount]]
+                                )
+                                output.write(saveString + '\n')
 
-                        output.write('\n')
+                            output.write('\n')
 
-            iterate.next()
+                iterate.next()
 
     print('done saving weights, it took ', (time.time() - timeBefore), ' seconds.')
     return True
@@ -1054,7 +1092,8 @@ def bLoadSkinValues(
                     cmds.loadPlugin('AbcImport', quiet=True)
                 mel.eval('AbcImport -mode import "{}";'.format(abcFilePath))
 
-        if loadSkinWeights and os.path.isfile(inputFile):
+        swFilePath = getSwFilePath(inputFile)
+        if loadSkinWeights and os.path.isfile(swFilePath):
             joints = []
             weights = []
             PolygonObject = ""
@@ -1070,7 +1109,7 @@ def bLoadSkinValues(
                     print("You need to select a polygon object")
                     return
 
-            with open(inputFile, 'r') as inputFileHandle:
+            with open(swFilePath, 'r') as inputFileHandle:
                 FilePosition = 0
                 for rawLine in inputFileHandle:
                     line = rawLine.strip()
@@ -1193,6 +1232,40 @@ class _TableCheckBox(QCheckBox):
             painter.drawLine(p2, p3)
 
 
+class _ComboBoxDelegate(QStyledItemDelegate):
+    """Shared-model editable QComboBox delegate created on demand when editing a table cell."""
+
+    def __init__(self, parent=None):
+        super(_ComboBoxDelegate, self).__init__(parent)
+        self._model = QStringListModel([""], self)
+
+    def setItems(self, items):
+        self._model.setStringList([""] + list(items or []))
+
+    def createEditor(self, parent, option, index):
+        combo = QComboBox(parent)
+        combo.setEditable(True)
+        combo.setInsertPolicy(QComboBox.NoInsert)
+        combo.setModel(self._model)
+
+        completer = QCompleter(self._model, combo)
+        completer.setCaseSensitivity(Qt.CaseInsensitive)
+        if hasattr(completer, 'setFilterMode') and hasattr(Qt, 'MatchContains'):
+            completer.setFilterMode(Qt.MatchContains)
+        combo.setCompleter(completer)
+        return combo
+
+    def setEditorData(self, editor, index):
+        val = index.data(Qt.EditRole) or ""
+        editor.setCurrentText(val)
+
+    def setModelData(self, editor, model, index):
+        model.setData(index, editor.currentText().strip(), Qt.EditRole)
+
+    def updateEditorGeometry(self, editor, option, index):
+        editor.setGeometry(option.rect)
+
+
 class DeformerSaverUI(QDialog):
     GEO_COL_LOAD = 0
     GEO_COL_STATUS = 1
@@ -1225,6 +1298,8 @@ class DeformerSaverUI(QDialog):
         self.objectJoints = {}
         self.uniqueJoints = []
         self._lastLoadedFile = None
+        self._loadTabInitialized = False
+        self._hasSkinObjs = False
 
         mainLayout = QVBoxLayout(self)
         mainLayout.setSpacing(6)
@@ -1238,6 +1313,7 @@ class DeformerSaverUI(QDialog):
 
         self.mainTabWidget.addTab(self.saveTab, "Save")
         self.mainTabWidget.addTab(self.loadTab, "Load")
+        self.mainTabWidget.currentChanged.connect(self._onMainTabChanged)
         self.mainTabWidget.setCurrentIndex(initialTab if initialTab in (0, 1) else 0)
         mainLayout.addWidget(self.mainTabWidget)
 
@@ -1254,10 +1330,22 @@ class DeformerSaverUI(QDialog):
 
         self._initDefaultPaths(loadFile=loadFile)
         self.refreshSaveSelection()
+        if self.mainTabWidget.currentIndex() == 1:
+            self._ensureLoadTabLoaded()
+        else:
+            self._updateLoadDataOptions(forceResetChecks=True, hasSkinObjs=False)
+            self._updateLoadSummary()
+
+    def _onMainTabChanged(self, index):
+        if index == 1 and not self._loadTabInitialized:
+            self._ensureLoadTabLoaded()
+
+    def _ensureLoadTabLoaded(self):
+        self._loadTabInitialized = True
         if self.loadFileLine.text().strip() and os.path.isfile(self.loadFileLine.text().strip()):
             self.refreshLoadTab(forceResetChecks=True)
         else:
-            self._updateLoadDataOptions(forceResetChecks=True)
+            self._updateLoadDataOptions(forceResetChecks=True, hasSkinObjs=False)
             self._updateLoadSummary()
 
     def closeEvent(self, event):
@@ -1298,8 +1386,7 @@ class DeformerSaverUI(QDialog):
         optLayout = QHBoxLayout(optGroup)
         self.saveSkinCheck = QCheckBox("Skin Weights (.sw)")
         self.saveSkinCheck.setChecked(True)
-        self.saveSkinCheck.setEnabled(False)
-        self.saveSkinCheck.setToolTip("Skin weights (.sw) are always exported.")
+        self.saveSkinCheck.setToolTip("Export skin weights (.sw) for selected skinned geometries.")
 
         self.saveGeoCheck = QCheckBox("Geometry (.abc)")
         self.saveGeoCheck.setToolTip("Export selected geometries as neutral Alembic (.abc) alongside the .sw file.")
@@ -1395,6 +1482,13 @@ class DeformerSaverUI(QDialog):
             filePath += EXT
             self.saveFileLine.setText(filePath)
 
+        saveSkin = self.saveSkinCheck.isChecked()
+        saveGeo = self.saveGeoCheck.isChecked()
+        saveBS = self.saveBlendShapeCheck.isChecked()
+        if not (saveSkin or saveGeo or saveBS):
+            QMessageBox.warning(self, "No Export Option Selected", "Please check at least one export option.")
+            return
+
         selGeos = getSelectedGeometries()
         if not selGeos:
             QMessageBox.warning(self, "No Geometries Selected", "Please select at least one geometry in Maya to save.")
@@ -1402,14 +1496,24 @@ class DeformerSaverUI(QDialog):
 
         ok = bSaveSkinValues(
             filePath,
-            geometry=self.saveGeoCheck.isChecked(),
-            blendShapes=self.saveBlendShapeCheck.isChecked()
+            geometry=saveGeo,
+            blendShapes=saveBS,
+            skinWeights=saveSkin
         )
         if ok:
-            saveLastFilePath(filePath)
-            self.loadFileLine.setText(filePath.replace('\\', '/'))
+            targetLoadPath = getSwFilePath(filePath)
+            if not saveSkin:
+                if saveGeo and os.path.isfile(getAbcFilePath(filePath)):
+                    targetLoadPath = getAbcFilePath(filePath)
+                elif saveBS:
+                    manifestPath = os.path.join(getBlendShapeDir(filePath), 'manifest.json').replace('\\', '/')
+                    if os.path.isfile(manifestPath):
+                        targetLoadPath = manifestPath
+
+            saveLastFilePath(targetLoadPath)
+            self.loadFileLine.setText(targetLoadPath.replace('\\', '/'))
+            self._loadTabInitialized = False
             self.refreshSaveSelection()
-            self.refreshLoadTab(forceResetChecks=True)
             cmds.inViewMessage(amg="<b>DeformerSaver:</b> Saved successfully.", pos='topCenter', fade=True)
 
     # -----------------------------------------------------------------
@@ -1506,28 +1610,16 @@ class DeformerSaverUI(QDialog):
         table.setSelectionMode(QAbstractItemView.ExtendedSelection)
         table.verticalHeader().setDefaultSectionSize(26)
 
-    def _createMappingCombo(self, sceneItems):
-        """Create an editable QComboBox with substring-matching completer."""
-        combo = QComboBox()
-        combo.setEditable(True)
-        combo.setInsertPolicy(QComboBox.NoInsert)
-        combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        combo.setMinimumWidth(0)
-        combo.addItem("")
-        combo.addItems(sceneItems)
+    def _getCellText(self, table, row, col):
+        item = table.item(row, col)
+        return item.text().strip() if item else ""
 
-        completer = QCompleter(sceneItems, combo)
-        completer.setCaseSensitivity(Qt.CaseInsensitive)
-        if hasattr(completer, 'setFilterMode') and hasattr(Qt, 'MatchContains'):
-            completer.setFilterMode(Qt.MatchContains)
-        combo.setCompleter(completer)
-        return combo
-
-    def _connectComboChanged(self, combo, callback):
-        if hasattr(combo, 'currentTextChanged'):
-            combo.currentTextChanged.connect(callback)
+    def _setCellText(self, table, row, col, text):
+        item = table.item(row, col)
+        if item:
+            item.setText(text)
         else:
-            combo.editTextChanged.connect(callback)
+            table.setItem(row, col, QTableWidgetItem(text))
 
     # ------------------ Geometries Sub-Tab ------------------
     def _initGeoSubTab(self, tab):
@@ -1558,7 +1650,15 @@ class DeformerSaverUI(QDialog):
             ["Load", "Status", "SW File Geometry", "Scene Target Geometry"],
             (45, 85, 310, 310)
         )
+        self.geoTable.setEditTriggers(
+            QAbstractItemView.DoubleClicked
+            | QAbstractItemView.SelectedClicked
+            | QAbstractItemView.EditKeyPressed
+        )
+        self._geoDelegate = _ComboBoxDelegate(self.geoTable)
+        self.geoTable.setItemDelegateForColumn(self.GEO_COL_TARGET, self._geoDelegate)
         self.geoTable.cellDoubleClicked.connect(self.onGeoCellDoubleClicked)
+        self.geoTable.itemChanged.connect(self._onGeoItemChanged)
         layout.addWidget(self.geoTable)
 
         selLayout = QHBoxLayout()
@@ -1584,6 +1684,8 @@ class DeformerSaverUI(QDialog):
         layout.addLayout(selLayout)
 
     def _populateGeoTable(self):
+        self._geoDelegate.setItems(self.sceneGeos)
+        self.geoTable.setUpdatesEnabled(False)
         self.geoTable.blockSignals(True)
         try:
             self.geoTable.setRowCount(len(self.objects))
@@ -1601,31 +1703,30 @@ class DeformerSaverUI(QDialog):
                 fgItem.setFlags(fgItem.flags() & ~Qt.ItemIsEditable)
                 fgItem.setToolTip(fg)
 
-                combo = self._createMappingCombo(self.sceneGeos)
-
                 if fg in sceneGeoSet:
-                    combo.setCurrentText(fg)
+                    targetText = fg
                     statusItem.setText("Found")
                     statusItem.setForeground(QColor("#5cb85c"))
                 else:
                     suggested = autoMatchGeometry(fg, self.sceneGeos)
                     if suggested:
-                        combo.setCurrentText(suggested)
+                        targetText = suggested
                         statusItem.setText("Suggested")
                         statusItem.setForeground(QColor("#f0ad4e"))
                     else:
-                        combo.setCurrentText("")
+                        targetText = ""
                         statusItem.setText("Missing")
                         statusItem.setForeground(QColor("#d9534f"))
+
+                targetItem = QTableWidgetItem(targetText)
 
                 self.geoTable.setCellWidget(row, self.GEO_COL_LOAD, cb)
                 self.geoTable.setItem(row, self.GEO_COL_STATUS, statusItem)
                 self.geoTable.setItem(row, self.GEO_COL_SW, fgItem)
-                self.geoTable.setCellWidget(row, self.GEO_COL_TARGET, combo)
-
-                self._connectComboChanged(combo, lambda text, r=row: self.onGeoComboChanged(r, text))
+                self.geoTable.setItem(row, self.GEO_COL_TARGET, targetItem)
         finally:
             self.geoTable.blockSignals(False)
+            self.geoTable.setUpdatesEnabled(True)
 
     def _getGeoCheckBox(self, row):
         return self.geoTable.cellWidget(row, self.GEO_COL_LOAD)
@@ -1671,10 +1772,8 @@ class DeformerSaverUI(QDialog):
 
         matchedRows = set()
         for r in range(self.geoTable.rowCount()):
-            fgItem = self.geoTable.item(r, self.GEO_COL_SW)
-            combo = self.geoTable.cellWidget(r, self.GEO_COL_TARGET)
-            fg = fgItem.text() if fgItem else ""
-            tg = combo.currentText().strip() if combo else ""
+            fg = self._getCellText(self.geoTable, r, self.GEO_COL_SW)
+            tg = self._getCellText(self.geoTable, r, self.GEO_COL_TARGET)
             if (fg and (fg in selectedNames or _stripNamespace(fg) in selectedNames)) or (
                 tg and (tg in selectedNames or _stripNamespace(tg) in selectedNames)
             ):
@@ -1697,14 +1796,15 @@ class DeformerSaverUI(QDialog):
             fade=True
         )
 
-    def onGeoComboChanged(self, row, text):
-        text = text.strip()
+    def _updateGeoRowStatus(self, row, sceneGeoSet=None):
         fgItem = self.geoTable.item(row, self.GEO_COL_SW)
-        if not fgItem:
+        statusItem = self.geoTable.item(row, self.GEO_COL_STATUS)
+        if not fgItem or not statusItem:
             return
         fg = fgItem.text()
-        statusItem = self.geoTable.item(row, self.GEO_COL_STATUS)
-        sceneGeoSet = set(self.sceneGeos)
+        text = self._getCellText(self.geoTable, row, self.GEO_COL_TARGET)
+        if sceneGeoSet is None:
+            sceneGeoSet = set(self.sceneGeos)
         inScene = (text in sceneGeoSet or (text and cmds.objExists(text)))
 
         if not text or not inScene:
@@ -1717,15 +1817,20 @@ class DeformerSaverUI(QDialog):
             statusItem.setText("Mapped")
             statusItem.setForeground(QColor("#5bc0de"))
 
-        self._updateLoadSummary()
+    def _onGeoItemChanged(self, item):
+        if item and item.column() == self.GEO_COL_TARGET:
+            self.geoTable.blockSignals(True)
+            try:
+                self._updateGeoRowStatus(item.row())
+            finally:
+                self.geoTable.blockSignals(False)
+            self._updateLoadSummary()
 
     def onGeoCellDoubleClicked(self, row, col):
-        if col in (self.GEO_COL_SW, self.GEO_COL_TARGET):
-            combo = self.geoTable.cellWidget(row, self.GEO_COL_TARGET)
-            if combo:
-                tg = combo.currentText().strip()
-                if tg and cmds.objExists(tg):
-                    cmds.select(tg, r=True)
+        if col == self.GEO_COL_SW:
+            tg = self._getCellText(self.geoTable, row, self.GEO_COL_TARGET)
+            if tg and cmds.objExists(tg):
+                cmds.select(tg, r=True)
 
     def applyGeoFilter(self):
         onlyMissing = self.geoShowMissingCheck.isChecked()
@@ -1734,13 +1839,12 @@ class DeformerSaverUI(QDialog):
         for r in range(self.geoTable.rowCount()):
             stItem = self.geoTable.item(r, self.GEO_COL_STATUS)
             fgItem = self.geoTable.item(r, self.GEO_COL_SW)
-            combo = self.geoTable.cellWidget(r, self.GEO_COL_TARGET)
-            if not stItem or not fgItem or not combo:
+            if not stItem or not fgItem:
                 continue
 
             status = stItem.text()
             fg = fgItem.text().lower()
-            tg = combo.currentText().strip().lower()
+            tg = self._getCellText(self.geoTable, r, self.GEO_COL_TARGET).lower()
 
             hide = False
             if onlyMissing and status == "Found":
@@ -1752,6 +1856,7 @@ class DeformerSaverUI(QDialog):
 
     def autoMatchAllGeos(self):
         self.sceneGeos = getSceneGeometryNames()
+        self._geoDelegate.setItems(self.sceneGeos)
         sceneGeoSet = set(self.sceneGeos)
 
         selectedRows = sorted(list(set(idx.row() for idx in self.geoTable.selectedIndexes())))
@@ -1765,17 +1870,21 @@ class DeformerSaverUI(QDialog):
             ]
 
         matchedCount = 0
-        for r in targetRows:
-            fgItem = self.geoTable.item(r, self.GEO_COL_SW)
-            combo = self.geoTable.cellWidget(r, self.GEO_COL_TARGET)
-            if not fgItem or not combo:
-                continue
-            suggested = autoMatchGeometry(fgItem.text(), self.sceneGeos)
-            if suggested:
-                combo.setCurrentText(suggested)
-                matchedCount += 1
-            else:
-                combo.setCurrentText("")
+        self.geoTable.blockSignals(True)
+        try:
+            for r in targetRows:
+                fg = self._getCellText(self.geoTable, r, self.GEO_COL_SW)
+                if not fg:
+                    continue
+                suggested = autoMatchGeometry(fg, self.sceneGeos)
+                if suggested:
+                    self._setCellText(self.geoTable, r, self.GEO_COL_TARGET, suggested)
+                    matchedCount += 1
+                else:
+                    self._setCellText(self.geoTable, r, self.GEO_COL_TARGET, "")
+                self._updateGeoRowStatus(r, sceneGeoSet)
+        finally:
+            self.geoTable.blockSignals(False)
 
         self._updateLoadSummary()
         self.applyGeoFilter()
@@ -1801,17 +1910,15 @@ class DeformerSaverUI(QDialog):
         if not selectedTransforms:
             selectedTransforms = [s.split('|')[-1] for s in sels]
 
-        self._assignNamesToTable(self.geoTable, self.GEO_COL_TARGET, selectedTransforms, "Geometries")
+        self._assignNamesToTable(self.geoTable, self.GEO_COL_TARGET, selectedTransforms, "Geometries", self._updateGeoRowStatus)
 
     def getGeoMappingDict(self):
         mapping = {}
         for r in range(self.geoTable.rowCount()):
-            fgItem = self.geoTable.item(r, self.GEO_COL_SW)
-            combo = self.geoTable.cellWidget(r, self.GEO_COL_TARGET)
-            if fgItem and combo:
-                tg = combo.currentText().strip()
-                if tg:
-                    mapping[fgItem.text()] = tg
+            fg = self._getCellText(self.geoTable, r, self.GEO_COL_SW)
+            tg = self._getCellText(self.geoTable, r, self.GEO_COL_TARGET)
+            if fg and tg:
+                mapping[fg] = tg
         return mapping
 
     # ------------------ Joints Sub-Tab ------------------
@@ -1861,7 +1968,15 @@ class DeformerSaverUI(QDialog):
             ["Status", "SW File Joint", "Scene Target Joint"],
             (85, 330, 330)
         )
+        self.jointTable.setEditTriggers(
+            QAbstractItemView.DoubleClicked
+            | QAbstractItemView.SelectedClicked
+            | QAbstractItemView.EditKeyPressed
+        )
+        self._jointDelegate = _ComboBoxDelegate(self.jointTable)
+        self.jointTable.setItemDelegateForColumn(self.JNT_COL_TARGET, self._jointDelegate)
         self.jointTable.cellDoubleClicked.connect(self.onJointCellDoubleClicked)
+        self.jointTable.itemChanged.connect(self._onJointItemChanged)
         layout.addWidget(self.jointTable)
 
         selLayout = QHBoxLayout()
@@ -1872,6 +1987,8 @@ class DeformerSaverUI(QDialog):
         layout.addLayout(selLayout)
 
     def _populateJointTable(self):
+        self._jointDelegate.setItems(self.sceneJoints)
+        self.jointTable.setUpdatesEnabled(False)
         self.jointTable.blockSignals(True)
         try:
             self.jointTable.setRowCount(len(self.uniqueJoints))
@@ -1886,39 +2003,39 @@ class DeformerSaverUI(QDialog):
                 fjItem.setFlags(fjItem.flags() & ~Qt.ItemIsEditable)
                 fjItem.setToolTip(fj)
 
-                combo = self._createMappingCombo(self.sceneJoints)
-
                 if fj in sceneJointSet:
-                    combo.setCurrentText(fj)
+                    targetText = fj
                     statusItem.setText("Found")
                     statusItem.setForeground(QColor("#5cb85c"))
                 else:
                     suggested = autoMatchJoint(fj, self.sceneJoints)
                     if suggested:
-                        combo.setCurrentText(suggested)
+                        targetText = suggested
                         statusItem.setText("Suggested")
                         statusItem.setForeground(QColor("#f0ad4e"))
                     else:
-                        combo.setCurrentText("")
+                        targetText = ""
                         statusItem.setText("Missing")
                         statusItem.setForeground(QColor("#d9534f"))
 
+                targetItem = QTableWidgetItem(targetText)
+
                 self.jointTable.setItem(row, self.JNT_COL_STATUS, statusItem)
                 self.jointTable.setItem(row, self.JNT_COL_SW, fjItem)
-                self.jointTable.setCellWidget(row, self.JNT_COL_TARGET, combo)
-
-                self._connectComboChanged(combo, lambda text, r=row: self.onJointComboChanged(r, text))
+                self.jointTable.setItem(row, self.JNT_COL_TARGET, targetItem)
         finally:
             self.jointTable.blockSignals(False)
+            self.jointTable.setUpdatesEnabled(True)
 
-    def onJointComboChanged(self, row, text):
-        text = text.strip()
+    def _updateJointRowStatus(self, row, sceneJointSet=None):
         fjItem = self.jointTable.item(row, self.JNT_COL_SW)
-        if not fjItem:
+        statusItem = self.jointTable.item(row, self.JNT_COL_STATUS)
+        if not fjItem or not statusItem:
             return
         fj = fjItem.text()
-        statusItem = self.jointTable.item(row, self.JNT_COL_STATUS)
-        sceneJointSet = set(self.sceneJoints)
+        text = self._getCellText(self.jointTable, row, self.JNT_COL_TARGET)
+        if sceneJointSet is None:
+            sceneJointSet = set(self.sceneJoints)
         inScene = (text in sceneJointSet or (text and cmds.objExists(text)))
 
         if not text or not inScene:
@@ -1931,15 +2048,20 @@ class DeformerSaverUI(QDialog):
             statusItem.setText("Mapped")
             statusItem.setForeground(QColor("#5bc0de"))
 
-        self._updateLoadSummary()
+    def _onJointItemChanged(self, item):
+        if item and item.column() == self.JNT_COL_TARGET:
+            self.jointTable.blockSignals(True)
+            try:
+                self._updateJointRowStatus(item.row())
+            finally:
+                self.jointTable.blockSignals(False)
+            self._updateLoadSummary()
 
     def onJointCellDoubleClicked(self, row, col):
-        if col in (self.JNT_COL_SW, self.JNT_COL_TARGET):
-            combo = self.jointTable.cellWidget(row, self.JNT_COL_TARGET)
-            if combo:
-                tj = combo.currentText().strip()
-                if tj and cmds.objExists(tj):
-                    cmds.select(tj, r=True)
+        if col == self.JNT_COL_SW:
+            tj = self._getCellText(self.jointTable, row, self.JNT_COL_TARGET)
+            if tj and cmds.objExists(tj):
+                cmds.select(tj, r=True)
 
     def applyJointFilter(self):
         onlyMissing = self.jointShowMissingCheck.isChecked()
@@ -1948,13 +2070,12 @@ class DeformerSaverUI(QDialog):
         for r in range(self.jointTable.rowCount()):
             stItem = self.jointTable.item(r, self.JNT_COL_STATUS)
             fjItem = self.jointTable.item(r, self.JNT_COL_SW)
-            combo = self.jointTable.cellWidget(r, self.JNT_COL_TARGET)
-            if not stItem or not fjItem or not combo:
+            if not stItem or not fjItem:
                 continue
 
             status = stItem.text()
             fj = fjItem.text().lower()
-            tj = combo.currentText().strip().lower()
+            tj = self._getCellText(self.jointTable, r, self.JNT_COL_TARGET).lower()
 
             hide = False
             if onlyMissing and status == "Found":
@@ -1966,6 +2087,7 @@ class DeformerSaverUI(QDialog):
 
     def autoMatchAllJoints(self):
         self.sceneJoints = getSceneJointNames()
+        self._jointDelegate.setItems(self.sceneJoints)
         sceneJointSet = set(self.sceneJoints)
 
         selectedRows = sorted(list(set(idx.row() for idx in self.jointTable.selectedIndexes())))
@@ -1979,17 +2101,21 @@ class DeformerSaverUI(QDialog):
             ]
 
         matchedCount = 0
-        for r in targetRows:
-            fjItem = self.jointTable.item(r, self.JNT_COL_SW)
-            combo = self.jointTable.cellWidget(r, self.JNT_COL_TARGET)
-            if not fjItem or not combo:
-                continue
-            suggested = autoMatchJoint(fjItem.text(), self.sceneJoints)
-            if suggested:
-                combo.setCurrentText(suggested)
-                matchedCount += 1
-            else:
-                combo.setCurrentText("")
+        self.jointTable.blockSignals(True)
+        try:
+            for r in targetRows:
+                fj = self._getCellText(self.jointTable, r, self.JNT_COL_SW)
+                if not fj:
+                    continue
+                suggested = autoMatchJoint(fj, self.sceneJoints)
+                if suggested:
+                    self._setCellText(self.jointTable, r, self.JNT_COL_TARGET, suggested)
+                    matchedCount += 1
+                else:
+                    self._setCellText(self.jointTable, r, self.JNT_COL_TARGET, "")
+                self._updateJointRowStatus(r, sceneJointSet)
+        finally:
+            self.jointTable.blockSignals(False)
 
         self._updateLoadSummary()
         self.applyJointFilter()
@@ -2002,21 +2128,23 @@ class DeformerSaverUI(QDialog):
             cmds.warning("Please enter a search string.")
             return
 
+        sceneJointSet = set(self.sceneJoints)
         appliedCount = 0
-        for r in range(self.jointTable.rowCount()):
-            fjItem = self.jointTable.item(r, self.JNT_COL_SW)
-            combo = self.jointTable.cellWidget(r, self.JNT_COL_TARGET)
-            stItem = self.jointTable.item(r, self.JNT_COL_STATUS)
-            if not fjItem or not combo or not stItem:
-                continue
-            if stItem.text() == "Found":
-                continue
+        self.jointTable.blockSignals(True)
+        try:
+            for r in range(self.jointTable.rowCount()):
+                stItem = self.jointTable.item(r, self.JNT_COL_STATUS)
+                fj = self._getCellText(self.jointTable, r, self.JNT_COL_SW)
+                if not fj or not stItem or stItem.text() == "Found":
+                    continue
+                if searchTxt in fj:
+                    self._setCellText(self.jointTable, r, self.JNT_COL_TARGET, fj.replace(searchTxt, replaceTxt))
+                    self._updateJointRowStatus(r, sceneJointSet)
+                    appliedCount += 1
+        finally:
+            self.jointTable.blockSignals(False)
 
-            fj = fjItem.text()
-            if searchTxt in fj:
-                combo.setCurrentText(fj.replace(searchTxt, replaceTxt))
-                appliedCount += 1
-
+        self._updateLoadSummary()
         cmds.inViewMessage(amg="<b>DeformerSaver:</b> Applied rule to {} joint(s).".format(appliedCount), pos='topCenter', fade=True)
 
     def assignSelectedJointsFromMaya(self):
@@ -2025,9 +2153,9 @@ class DeformerSaverUI(QDialog):
             cmds.warning("Please select at least one joint in Maya.")
             return
         selShort = [j.split('|')[-1] for j in selJoints]
-        self._assignNamesToTable(self.jointTable, self.JNT_COL_TARGET, selShort, "Joints")
+        self._assignNamesToTable(self.jointTable, self.JNT_COL_TARGET, selShort, "Joints", self._updateJointRowStatus)
 
-    def _assignNamesToTable(self, table, targetCol, names, tableLabel):
+    def _assignNamesToTable(self, table, targetCol, names, tableLabel, statusUpdater):
         selectedRows = sorted(list(set(idx.row() for idx in table.selectedIndexes())))
         if not selectedRows:
             curr = table.currentRow()
@@ -2037,27 +2165,28 @@ class DeformerSaverUI(QDialog):
             cmds.warning("Please select row(s) in the {} table.".format(tableLabel))
             return
 
-        if len(names) == 1:
-            for row in selectedRows:
-                combo = table.cellWidget(row, targetCol)
-                if combo:
-                    combo.setCurrentText(names[0])
-        else:
-            for i, row in enumerate(selectedRows):
-                if i < len(names):
-                    combo = table.cellWidget(row, targetCol)
-                    if combo:
-                        combo.setCurrentText(names[i])
+        table.blockSignals(True)
+        try:
+            if len(names) == 1:
+                for row in selectedRows:
+                    self._setCellText(table, row, targetCol, names[0])
+                    statusUpdater(row)
+            else:
+                for i, row in enumerate(selectedRows):
+                    if i < len(names):
+                        self._setCellText(table, row, targetCol, names[i])
+                        statusUpdater(row)
+        finally:
+            table.blockSignals(False)
+        self._updateLoadSummary()
 
     def getJointMappingDict(self):
         mapping = {}
         for r in range(self.jointTable.rowCount()):
-            fjItem = self.jointTable.item(r, self.JNT_COL_SW)
-            combo = self.jointTable.cellWidget(r, self.JNT_COL_TARGET)
-            if fjItem and combo:
-                tj = combo.currentText().strip()
-                if tj:
-                    mapping[fjItem.text()] = tj
+            fj = self._getCellText(self.jointTable, r, self.JNT_COL_SW)
+            tj = self._getCellText(self.jointTable, r, self.JNT_COL_TARGET)
+            if fj and tj:
+                mapping[fj] = tj
         return mapping
 
     # ------------------ Load Tab State & Execution ------------------
@@ -2066,7 +2195,11 @@ class DeformerSaverUI(QDialog):
         startDir = os.path.dirname(currentText) if currentText else getDefaultSaveDir()
         if not os.path.isdir(startDir):
             startDir = getDefaultSaveDir()
-        fileResult = cmds.fileDialog2(dir=startDir, fileMode=1, fileFilter="Skin Weights (*{})".format(EXT))
+        fileResult = cmds.fileDialog2(
+            dir=startDir,
+            fileMode=1,
+            fileFilter="Deformer Files (*.sw *.abc manifest.json);;Skin Weights (*.sw);;Alembic (*.abc);;All Files (*.*)"
+        )
         if fileResult:
             chosen = fileResult[0].replace('\\', '/')
             self.loadFileLine.setText(chosen)
@@ -2078,12 +2211,14 @@ class DeformerSaverUI(QDialog):
         if filePath != self._lastLoadedFile:
             self.refreshLoadTab(forceResetChecks=True)
 
-    def _updateLoadDataOptions(self, forceResetChecks=False):
+    def _updateLoadDataOptions(self, forceResetChecks=False, hasSkinObjs=None):
         filePath = self.loadFileLine.text().strip()
-        swExists = bool(filePath and os.path.isfile(filePath))
+        swPath = getSwFilePath(filePath) if filePath else ''
+        swExists = bool(swPath and os.path.isfile(swPath))
         abcExists = bool(filePath and os.path.isfile(getAbcFilePath(filePath)))
         bsExists = bool(filePath and os.path.isfile(os.path.join(getBlendShapeDir(filePath), 'manifest.json')))
-        hasSkinObjs = bool(self.uniqueJoints or (swExists and parseSwFileJoints(filePath)[0]))
+        if hasSkinObjs is None:
+            hasSkinObjs = self._hasSkinObjs
 
         for cb, label, available, defaultChecked in (
             (self.loadGeoCheck, "Geometry (.abc)", abcExists, abcExists),
@@ -2100,12 +2235,15 @@ class DeformerSaverUI(QDialog):
             cb.blockSignals(False)
 
     def refreshLoadTab(self, forceResetChecks=False):
+        self._loadTabInitialized = True
         filePath = self.loadFileLine.text().strip()
         self._lastLoadedFile = filePath
         self.sceneGeos = getSceneGeometryNames()
         self.sceneJoints = getSceneJointNames()
 
-        swObjs, self.objectJoints, self.uniqueJoints = parseSwFileJoints(filePath)
+        swPath = getSwFilePath(filePath) if filePath else ''
+        swObjs, self.objectJoints, self.uniqueJoints = parseSwFileJoints(swPath)
+        self._hasSkinObjs = bool(swObjs or self.uniqueJoints)
         manifestGeos = getManifestGeometries(filePath)
         combined = list(swObjs)
         seen = set(combined)
@@ -2115,7 +2253,7 @@ class DeformerSaverUI(QDialog):
                 combined.append(mg)
         self.objects = combined
 
-        self._updateLoadDataOptions(forceResetChecks=forceResetChecks)
+        self._updateLoadDataOptions(forceResetChecks=forceResetChecks, hasSkinObjs=self._hasSkinObjs)
         self._populateGeoTable()
         self._populateJointTable()
         self.applyGeoFilter()
@@ -2155,8 +2293,9 @@ class DeformerSaverUI(QDialog):
 
     def saveMappingToFile(self):
         filePath = self.loadFileLine.text().strip()
-        if not os.path.isfile(filePath):
-            cmds.warning("File does not exist: {}".format(filePath))
+        swPath = getSwFilePath(filePath) if filePath else ''
+        if not swPath or not os.path.isfile(swPath):
+            cmds.warning("Skin weights file does not exist: {}".format(swPath or filePath))
             return
 
         geoMap = self.getGeoMappingDict()
@@ -2175,19 +2314,25 @@ class DeformerSaverUI(QDialog):
         if res != QMessageBox.Yes:
             return
 
-        success = updateSwFileWithMapping(filePath, jointMapping=jointMap, geoMapping=geoMap, backup=True)
+        success = updateSwFileWithMapping(swPath, jointMapping=jointMap, geoMapping=geoMap, backup=True)
         if success:
             QMessageBox.information(
                 self,
                 "Success",
-                "Successfully updated mapping in:\n{}\n\nBackup created at:\n{}.bak".format(filePath, filePath)
+                "Successfully updated mapping in:\n{}\n\nBackup created at:\n{}.bak".format(swPath, swPath)
             )
             self.refreshLoadTab(forceResetChecks=False)
 
     def loadFromTab(self):
         filePath = self.loadFileLine.text().strip()
-        if not filePath or not os.path.isfile(filePath):
-            cmds.warning("File does not exist: {}".format(filePath))
+        if not filePath:
+            cmds.warning("Please specify a file to load.")
+            return
+        swExists = os.path.isfile(getSwFilePath(filePath))
+        abcExists = os.path.isfile(getAbcFilePath(filePath))
+        bsExists = os.path.isfile(os.path.join(getBlendShapeDir(filePath), 'manifest.json'))
+        if not (swExists or abcExists or bsExists):
+            cmds.warning("No deformer files found for: {}".format(filePath))
             return
 
         loadGeo = self.loadGeoCheck.isChecked() and self.loadGeoCheck.isEnabled()
@@ -2216,14 +2361,10 @@ class DeformerSaverUI(QDialog):
         unmappedGeos = []
         if (loadSkin or loadBS) and not loadGeo:
             for r in range(self.geoTable.rowCount()):
-                fgItem = self.geoTable.item(r, self.GEO_COL_SW)
-                combo = self.geoTable.cellWidget(r, self.GEO_COL_TARGET)
-                if not fgItem or not combo:
+                fg = self._getCellText(self.geoTable, r, self.GEO_COL_SW)
+                if not fg or fg not in checkedGeoSet:
                     continue
-                fg = fgItem.text()
-                if fg not in checkedGeoSet:
-                    continue
-                tg = combo.currentText().strip()
+                tg = self._getCellText(self.geoTable, r, self.GEO_COL_TARGET)
                 inScene = (tg in sceneGeoSet or (tg and cmds.objExists(tg)))
                 if not inScene:
                     unmappedGeos.append(fg)
@@ -2231,14 +2372,10 @@ class DeformerSaverUI(QDialog):
         unmappedJoints = []
         if loadSkin:
             for r in range(self.jointTable.rowCount()):
-                fjItem = self.jointTable.item(r, self.JNT_COL_SW)
-                combo = self.jointTable.cellWidget(r, self.JNT_COL_TARGET)
-                if not fjItem or not combo:
+                fj = self._getCellText(self.jointTable, r, self.JNT_COL_SW)
+                if not fj or fj not in requiredJoints:
                     continue
-                fj = fjItem.text()
-                if fj not in requiredJoints:
-                    continue
-                tj = combo.currentText().strip()
+                tj = self._getCellText(self.jointTable, r, self.JNT_COL_TARGET)
                 inScene = (tj in sceneJointSet or (tj and cmds.objExists(tj)))
                 if not inScene:
                     unmappedJoints.append(fj)
