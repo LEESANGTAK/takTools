@@ -203,6 +203,15 @@
             "noDefaultPopup": true
         },
         {
+            "label": "Card Groom Editor",
+            "annotation": "Open Card Groom Editor (Hair Card Grooming & Texture Baking).",
+            "image1": "menuIconHair.png",
+            "imageOverlayLabel": "Card",
+            "command": "from maya import cmds\nif not cmds.pluginInfo('hairCardGroom', q=True, loaded=True):\n    cmds.loadPlugin('hairCardGroom')\nfrom hcgroom.ui.groom_editor import show_groom_editor_window\nshow_groom_editor_window(dockable=True)",
+            "sourceType": "python",
+            "noDefaultPopup": true
+        },
+        {
             "label": "Cut Sew UV",
             "annotation": "3D Cut and Sew UV Tool",
             "image1": "CutSewUVTool.png",
